@@ -1,0 +1,14 @@
+# Python
+backend/venv/
+__pycache__/
+*.py[cod]
+
+# Django
+*.postgresql
+*.log
+
+# Env
+.env
+
+# VS Code
+.vscode/
