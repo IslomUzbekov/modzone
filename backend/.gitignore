@@ -1,0 +1,17 @@
+# .gitignore
+*.sqlite3
+__pycache__/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/venv/
+**/.venv/
+mediafiles/
+
+# Файлы настроек, специфичные для окружения (если они содержат чувствительные данные)
+# config/settings/development.py
+# config/settings/production.py
+
+# Может быть, лучше использовать переменные окружения для секретов!

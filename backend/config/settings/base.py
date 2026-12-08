@@ -3,22 +3,29 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+# Test settings never load a local secrets file.
+if (os.environ.get('SHOESTORE_LOAD_DOTENV') == '1'
+        and os.environ.get('DJANGO_SETTINGS_MODULE') != 'config.settings.test'):
+    load_dotenv(Path(__file__).resolve().parents[2] / '.env')
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ['SECRET_KEY']
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ['DEBUG']
+DEBUG = os.environ.get('DEBUG', 'false').lower() == 'true'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get('ALLOWED_HOSTS', '').split(',')
+    if host.strip()
+]
 
 
 # Application definition
@@ -32,13 +39,12 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
-    # Apps
-    'store',
-    'users',
+    # Historical app labels and migrations are preserved.
+    'store.apps.StoreConfig',
 
     # Сторонние библиотеки
-    'rest_framework',   # Django REST Framework для создания API
-    'corsheaders',      # Для разрешения запросов от frontend (CORS)
+    'rest_framework',            # Django REST Framework для создания API
+    'corsheaders',               # Для разрешения запросов от frontend (CORS)
 ]
 
 MIDDLEWARE = [
@@ -52,7 +58,9 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'shoe_store.urls'
+ROOT_URLCONF = 'config.urls'
+
+AUTH_USER_MODEL = 'auth.User'
 
 TEMPLATES = [
     {
@@ -70,7 +78,7 @@ TEMPLATES = [
     },
 ]
 
-# WSGI_APPLICATION = 'shoe_store.wsgi.application'
+WSGI_APPLICATION = 'config.wsgi.application'
 
 CACHES = {
     'default': {
@@ -90,11 +98,11 @@ DATABASES = {
     # using postgersql
     'default': {
         'ENGINE': 'django.db.backends.postgresql_psycopg2',
-        'NAME': 'shoe_shop_db',
-        'USER': 'postgres',
-        'PASSWORD': 'admin',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': os.environ.get('DB_NAME', ''),
+        'USER': os.environ.get('DB_USER', ''),
+        'PASSWORD': os.environ.get('DB_PASSWORD', ''),
+        'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
+        'PORT': os.environ.get('DB_PORT', '5432'),
     }
     # using sqlite3
     # 'default': {
@@ -108,19 +116,35 @@ DATABASES = {
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        'NAME': 'django.contrib.auth.password_validation.'
+        'UserAttributeSimilarityValidator',
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'NAME': 'django.contrib.auth.password_validation.'
+        'MinimumLengthValidator',
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+        'NAME': 'django.contrib.auth.password_validation.'
+        'CommonPasswordValidator',
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+        'NAME': 'django.contrib.auth.password_validation.'
+        'NumericPasswordValidator',
     },
 ]
 
+# Настройки Django REST Framework
+REST_FRAMEWORK = {
+    # Сессия сотрудника; Telegram-вход добавляется отдельным этапом.
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+
+    # По умолчанию доступ только для авторизованных пользователей
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+}
 
 # Internationalization
 # https://docs.djangoproject.com/en/4.2/topics/i18n/
@@ -137,22 +161,17 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
-STATIC_URL = '/static/'
 MEDIA_URL = '/media/'
-
-STATIC_ROOT = BASE_DIR / 'static'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'static'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Временно разрешаем все домены (для разработки)
-CORS_ALLOW_ALL_ORIGINS = True
-
-
-# CORS_ALLOWED_ORIGINS = [
-#     "https://shoe-store.uz",
-#     "https://webapp.telegram.org",
-# ]
+# Same-origin deployment; cross-origin access is not enabled.
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOW_CREDENTIALS = True

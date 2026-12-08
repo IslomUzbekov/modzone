@@ -1,14 +1,44 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+Token.txt
+**/Token.txt
+Logs.txt
+**/Logs.txt
+
 # Python
-backend/venv/
+**/venv/
+**/.venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Django
-*.postgresql
 *.log
+*.postgresql
+backend/media/
+backend/static/
+backend/db.sqlite3
 
-# Env
-.env
-
-# VS Code
+# IDE
 .vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Frontend
+**/node_modules/
+frontend/build/
+frontend/dist/
+frontend/coverage/
+
+# Local files
+*.bak
+*.tmp
