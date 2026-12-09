@@ -96,6 +96,7 @@ class ProductImageInline(admin.TabularInline):
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
+    fields = ('name', 'slug', 'parent')
     list_display = ('name', 'parent', 'slug')
     list_filter = ('parent',)
     list_select_related = ('parent',)

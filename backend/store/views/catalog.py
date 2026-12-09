@@ -25,7 +25,7 @@ class ProductViewSet(ReadOnlyModelViewSet):
     pagination_class = CatalogPagination
     serializer_class = ProductSerializer
     filter_backends = [SearchFilter]
-    search_fields = ['name']
+    search_fields = ['name', 'name_uz']
     queryset = Product.objects.filter(is_published=True).prefetch_related(
         Prefetch('variants', queryset=ProductVariant.objects.filter(
             is_active=True,

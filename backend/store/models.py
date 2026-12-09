@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
 from django.core.exceptions import ValidationError
@@ -13,8 +14,46 @@ def normalize_color(value):
     return ' '.join(value.split()).casefold()
 
 
-class Category(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+def normalize_language(language=None):
+    def supported(value):
+        if not isinstance(value, str):
+            return None
+        code = value.strip().lower().replace('_', '-').split('-')[0]
+        return code if code in ('ru', 'uz') else None
+
+    default = supported(getattr(settings, 'STORE_DEFAULT_LANGUAGE', 'uz'))
+    return supported(language) or default or 'uz'
+
+
+class LocalizedContentMixin:
+    # Legacy storage is the RU slot by convention, not language detection.
+    @property
+    def name_ru(self):
+        return self.name
+
+    @name_ru.setter
+    def name_ru(self, value):
+        self.name = value
+
+    def _localized(self, field, language):
+        ru = getattr(self, field, '')
+        uz = getattr(self, field + '_uz', '')
+        values = (uz, ru) if normalize_language(language) == 'uz' else (ru, uz)
+        return next((v for v in values if isinstance(v, str) and v.strip()), '')
+
+    def get_localized_name(self, language=None):
+        return self._localized('name', language)
+
+    def clean(self):
+        super().clean()
+        if not self.get_localized_name():
+            # Non-field error also works in legacy Admin forms without name_uz.
+            raise ValidationError('Укажите название хотя бы на одном языке.')
+
+
+class Category(LocalizedContentMixin, models.Model):
+    name = models.CharField(max_length=100, blank=True, default='')
+    name_uz = models.CharField(max_length=100, blank=True, default='')
     slug = models.SlugField(unique=True)
     parent = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.PROTECT,
@@ -23,6 +62,10 @@ class Category(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=['name'], condition=~models.Q(name=''),
+                name='category_nonempty_legacy_name_unique',
+            ),
             models.CheckConstraint(
                 check=~models.Q(id=models.F('parent_id')),
                 name='category_not_own_parent',
@@ -30,7 +73,7 @@ class Category(models.Model):
         ]
 
     def __str__(self):
-        return self.name
+        return self.get_localized_name('ru')
 
     def clean(self):
         super().clean()
@@ -55,9 +98,11 @@ class Category(models.Model):
             return super().save(*args, **kwargs)
 
 
-class Product(models.Model):
-    name = models.CharField(max_length=255)
-    description = models.TextField()
+class Product(LocalizedContentMixin, models.Model):
+    name = models.CharField(max_length=255, blank=True, default='')
+    name_uz = models.CharField(max_length=255, blank=True, default='')
+    description = models.TextField(blank=True, default='')
+    description_uz = models.TextField(blank=True, default='')
     # Historical fields retained for existing sales models/data, not new pricing.
     price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     image = models.ImageField(upload_to='products/', blank=True, null=True)
@@ -69,7 +114,22 @@ class Product(models.Model):
     is_published = models.BooleanField(default=False, db_index=True)
 
     def __str__(self):
-        return self.name
+        return self.get_localized_name('ru')
+
+    @property
+    def description_ru(self):
+        return self.description
+
+    @description_ru.setter
+    def description_ru(self, value):
+        self.description = value
+
+    def get_localized_description(self, language=None):
+        return self._localized('description', language)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def is_in_stock(self):
         return self.stock > 0

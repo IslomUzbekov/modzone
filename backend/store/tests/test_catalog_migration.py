@@ -97,3 +97,50 @@ class ImageColorMigrationTests(TransactionTestCase):
     def restore_latest(self):
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+class LocalizationMigrationTests(TransactionTestCase):
+    def test_legacy_catalog_is_preserved_without_translation(self):
+        old = [('store', '0008_productimage_color')]
+        new = [('store', '0009_data_localization')]
+        executor = MigrationExecutor(connection)
+        executor.migrate(old)
+        self.addCleanup(self.restore_latest)
+        apps = executor.loader.project_state(old).apps
+        category = apps.get_model('store', 'Category').objects.create(
+            name=' Одежда ', slug='old-clothes',
+        )
+        product = apps.get_model('store', 'Product').objects.create(
+            name=' Ko‘ylak ', description=' Original text ', category=category,
+            price=Decimal('120.50'), stock=8, is_published=True,
+        )
+        apps.get_model('store', 'ProductVariant').objects.create(
+            product=product, sku='LOCALIZE', color='White', size='M',
+            price=Decimal('120.50'), stock_qty=8,
+        )
+        apps.get_model('store', 'ProductImage').objects.create(
+            product=product, image='products/keep.jpg', color='white',
+            alt='Keep', sort_order=3,
+        )
+        # Historical invalid text must survive migration, not be guessed/fixed.
+        apps.get_model('store', 'Product').objects.create(
+            name='   ', description='', category=category, price=0,
+        )
+        before = {
+            model: list(apps.get_model('store', model).objects.order_by('pk').values())
+            for model in ('Category', 'Product', 'ProductVariant', 'ProductImage')
+        }
+        executor = MigrationExecutor(connection)
+        executor.migrate(new)
+        apps = executor.loader.project_state(new).apps
+        for model, rows in before.items():
+            after = list(apps.get_model('store', model).objects.order_by('pk').values())
+            self.assertEqual(len(after), len(rows))
+            for saved, original in zip(after, rows):
+                self.assertEqual({key: saved[key] for key in original}, original)
+                for key in set(saved) - set(original):
+                    self.assertEqual(saved[key], '')
+
+    def restore_latest(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())

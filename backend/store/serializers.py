@@ -6,6 +6,11 @@ from .models import (
 
 
 class CategorySerializer(serializers.ModelSerializer):
+    name = serializers.SerializerMethodField()
+
+    def get_name(self, obj):
+        return obj.get_localized_name('ru')
+
     class Meta:
         model = Category
         fields = ('id', 'name', 'slug', 'parent')
@@ -32,6 +37,15 @@ class ProductImageSerializer(serializers.ModelSerializer):
 
 
 class ProductSerializer(serializers.ModelSerializer):
+    name = serializers.SerializerMethodField()
+    description = serializers.SerializerMethodField()
+
+    def get_name(self, obj):
+        return obj.get_localized_name('ru')
+
+    def get_description(self, obj):
+        return obj.get_localized_description('ru')
+
     variants = ProductVariantSerializer(
         source='public_variants', many=True, read_only=True,
     )
