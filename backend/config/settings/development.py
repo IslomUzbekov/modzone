@@ -7,4 +7,4 @@ from .base import *
 
 # Local development only
 DEBUG = True
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "backend"]

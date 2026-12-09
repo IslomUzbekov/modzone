@@ -2,11 +2,18 @@
 import { Product } from '../types/product' // ✅ Импортируем типы
 import axiosClient from './axios' // ✅ Импортируем API-клиент
 
+interface PaginatedResponse<T> {
+    count: number
+    next: string | null
+    previous: string | null
+    results: T[]
+}
+
 export const productApi = {
     async getAll(): Promise<Product[]> {
         try {
-            const response = await axiosClient.get<Product[]>('products/')
-            return response.data
+            const response = await axiosClient.get<PaginatedResponse<Product>>('products/')
+            return response.data.results
         } catch (error) {
             if (error instanceof Error) {
                 throw new Error(error.message)
