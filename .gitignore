@@ -42,3 +42,8 @@ frontend/coverage/
 # Local files
 *.bak
 *.tmp
+
+# Database backups
+*.dump
+*.backup
+*.sql.gz

@@ -1,0 +1,56 @@
+from decimal import Decimal
+
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TransactionTestCase
+
+
+class CatalogMigrationTests(TransactionTestCase):
+    old = [('store', '0005_alter_product_image')]
+    new = [('store', '0007_backfill_catalog')]
+
+    def test_legacy_data_preserved_and_variant_created(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.old)
+        self.addCleanup(self.restore_latest)
+        apps = executor.loader.project_state(self.old).apps
+        category = apps.get_model('store', 'Category').objects.create(
+            name='Legacy', slug='legacy',
+        )
+        product = apps.get_model('store', 'Product').objects.create(
+            name='Old product', description='Keep', category=category,
+            price=Decimal('123456.78'), stock=7, image='products/old.jpg',
+        )
+        user = apps.get_model('auth', 'User').objects.create(username='old')
+        order = apps.get_model('store', 'Order').objects.create(
+            user=user, total_price=product.price,
+        )
+        apps.get_model('store', 'OrderItem').objects.create(
+            order=order, product=product, price=product.price, quantity=1,
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.new)
+        apps = executor.loader.project_state(self.new).apps
+        saved = apps.get_model('store', 'Product').objects.get(pk=product.pk)
+        self.assertEqual(saved.price, product.price)
+        self.assertEqual(saved.stock, 7)
+        self.assertEqual(saved.description, 'Keep')
+        self.assertEqual(saved.image.name, 'products/old.jpg')
+        self.assertFalse(saved.is_published)
+        variant = apps.get_model('store', 'ProductVariant').objects.get(
+            product_id=product.pk,
+        )
+        self.assertEqual(variant.price, product.price)
+        self.assertEqual(variant.stock_qty, 7)
+        self.assertEqual(variant.sku, f'LEGACY-{product.pk}')
+        self.assertEqual((variant.size, variant.color), ('', ''))
+        image = apps.get_model('store', 'ProductImage').objects.get(
+            product_id=product.pk,
+        )
+        self.assertEqual(image.image.name, product.image.name)
+        item = apps.get_model('store', 'OrderItem').objects.get(order_id=order.pk)
+        self.assertEqual(item.product_id, product.pk)
+        self.assertEqual(item.price, product.price)
+
+    def restore_latest(self):
+        MigrationExecutor(connection).migrate(self.new)
