@@ -136,7 +136,7 @@ class CatalogTests(APITestCase):
         self.assertEqual(item['category'], self.category.pk)
         self.assertEqual(len(item['variants']), 1)
         self.assertEqual(set(item['variants'][0]), {
-            'id', 'sku', 'size', 'color', 'price', 'stock_qty',
+            'id', 'sku', 'size', 'color', 'color_key', 'price', 'stock_qty',
         })
         self.assertNotIn('is_published', item)
         self.assertEqual(len(item['images']), 2)

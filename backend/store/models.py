@@ -8,6 +8,11 @@ from django.db import connections, router, transaction
 from django.db.models.functions import Lower, Trim
 
 
+def normalize_color(value):
+    """One comparison key for legacy variant text and image color tags."""
+    return ' '.join(value.split()).casefold()
+
+
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     slug = models.SlugField(unique=True)
@@ -129,9 +134,30 @@ class ProductImage(models.Model):
     image = models.ImageField(upload_to='products/')
     alt = models.CharField(max_length=255, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
+    color = models.CharField(max_length=80, blank=True, default='')
 
     class Meta:
         ordering = ('sort_order', 'pk')
+
+    def clean(self):
+        super().clean()
+        if not isinstance(self.color, str):
+            raise ValidationError({'color': 'Цвет должен быть строкой.'})
+        self.color = normalize_color(self.color)
+        if self.color:
+            colors = ProductVariant.objects.filter(
+                product_id=self.product_id,
+            ).values_list('color', flat=True)
+            if self.color not in {normalize_color(value) for value in colors}:
+                raise ValidationError({
+                    'color': 'Выберите цвет сохранённого варианта этого товара.',
+                })
+        if len(self.color) > 80:
+            raise ValidationError({'color': 'Цвет не должен превышать 80 символов.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.alt or f'Фото #{self.pk}'

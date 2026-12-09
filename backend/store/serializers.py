@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
-from .models import Category, Product, ProductImage, ProductVariant
+from .models import (
+    Category, Product, ProductImage, ProductVariant, normalize_color,
+)
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -11,16 +13,21 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
+    color_key = serializers.SerializerMethodField()
+
+    def get_color_key(self, obj):
+        return normalize_color(obj.color)
+
     class Meta:
         model = ProductVariant
-        fields = ('id', 'sku', 'size', 'color', 'price', 'stock_qty')
+        fields = ('id', 'sku', 'size', 'color', 'color_key', 'price', 'stock_qty')
         read_only_fields = fields
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductImage
-        fields = ('id', 'image', 'alt')
+        fields = ('id', 'image', 'alt', 'color')
         read_only_fields = fields
 
 

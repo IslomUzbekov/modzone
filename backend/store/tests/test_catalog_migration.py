@@ -53,4 +53,47 @@ class CatalogMigrationTests(TransactionTestCase):
         self.assertEqual(item.price, product.price)
 
     def restore_latest(self):
-        MigrationExecutor(connection).migrate(self.new)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+class ImageColorMigrationTests(TransactionTestCase):
+    def test_old_images_remain_general_and_keep_data(self):
+        old = [('store', '0007_backfill_catalog')]
+        new = [('store', '0008_productimage_color')]
+        executor = MigrationExecutor(connection)
+        executor.migrate(old)
+        self.addCleanup(self.restore_latest)
+        apps = executor.loader.project_state(old).apps
+        category = apps.get_model('store', 'Category').objects.create(
+            name='Old', slug='old',
+        )
+        product = apps.get_model('store', 'Product').objects.create(
+            name='Old', category=category, price=10, stock=2,
+        )
+        image = apps.get_model('store', 'ProductImage').objects.create(
+            product=product, image='products/original.jpg',
+            alt='Original', sort_order=7,
+        )
+        variant = apps.get_model('store', 'ProductVariant').objects.create(
+            product=product, sku='OLD', color=' White ', price=10, stock_qty=2,
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(new)
+        apps = executor.loader.project_state(new).apps
+        saved = apps.get_model('store', 'ProductImage').objects.get(pk=image.pk)
+        self.assertEqual(saved.color, '')
+        self.assertEqual(saved.image.name, 'products/original.jpg')
+        self.assertEqual(saved.alt, 'Original')
+        self.assertEqual(saved.sort_order, 7)
+        self.assertEqual(saved.product_id, product.pk)
+        saved_variant = apps.get_model('store', 'ProductVariant').objects.get(
+            pk=variant.pk,
+        )
+        self.assertEqual(saved_variant.color, ' White ')
+        self.assertEqual(saved_variant.stock_qty, 2)
+        self.assertEqual(apps.get_model('store', 'Product').objects.count(), 1)
+
+    def restore_latest(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
