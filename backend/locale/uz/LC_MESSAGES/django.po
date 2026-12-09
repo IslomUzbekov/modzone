@@ -1,0 +1,103 @@
+# Modzone Admin labels. UTF-8; no runtime translation dependencies.
+
+msgid ""
+msgstr "Project-Id-Version: Modzone\nLanguage: uz\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+
+msgid "A general photo or a color of saved product variants."
+msgstr "Umumiy fotosurat yoki mahsulotning saqlangan variantlari rangi."
+
+msgid "Alt"
+msgstr "Rasm tavsifi"
+
+msgid "Catalog"
+msgstr "Katalog"
+
+msgid "Categories"
+msgstr "Kategoriyalar"
+
+msgid "Category"
+msgstr "Kategoriya"
+
+msgid "Color"
+msgstr "Rang"
+
+msgid "Description (RU)"
+msgstr "Tavsif (RU)"
+
+msgid "Description (UZ)"
+msgstr "Tavsif (UZ)"
+
+msgid "General photos"
+msgstr "Umumiy fotosuratlar"
+
+msgid "Image"
+msgstr "Rasm"
+
+msgid "Is active"
+msgstr "Faol"
+
+msgid "Is published"
+msgstr "Chop etilgan"
+
+msgid "Name"
+msgstr "Nomi"
+
+msgid "Name (RU)"
+msgstr "Nomi (RU)"
+
+msgid "Name (UZ)"
+msgstr "Nomi (UZ)"
+
+msgid "Parent category"
+msgstr "Ota kategoriya"
+
+msgid "Price"
+msgstr "Narx"
+
+msgid "Price in UZS"
+msgstr "UZSdagi narx"
+
+msgid "Product"
+msgstr "Mahsulot"
+
+msgid "Product image"
+msgstr "Mahsulot fotosurati"
+
+msgid "Product images"
+msgstr "Mahsulot fotosuratlari"
+
+msgid "Product variant"
+msgstr "Mahsulot varianti"
+
+msgid "Product variants"
+msgstr "Mahsulot variantlari"
+
+msgid "Products"
+msgstr "Mahsulotlar"
+
+msgid "Russian (RU)"
+msgstr "Ruscha (RU)"
+
+msgid "SKU"
+msgstr "Artikul (SKU)"
+
+msgid "Size"
+msgstr "O‘lcham"
+
+msgid "Slug"
+msgstr "Manzil kodi"
+
+msgid "Sort order"
+msgstr "Ko‘rsatish tartibi"
+
+msgid "Stock quantity"
+msgstr "Qoldiq"
+
+msgid "Uzbek (UZ)"
+msgstr "O‘zbekcha (UZ)"
+
+msgid "product photo"
+msgstr "mahsulot fotosurati"
+
+msgid "product variant"
+msgstr "mahsulot varianti"

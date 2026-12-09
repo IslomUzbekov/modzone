@@ -1,0 +1,19 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block userlinks %}
+  {{ block.super }}
+  {% if user.is_active and user.is_staff %}
+    {% get_current_language as current_language %}
+    <form action="{% url 'admin_set_language' %}" method="post" style="display: inline-block; margin-left: 1em;">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <label for="admin-language">RU / UZ</label>
+      <select id="admin-language" name="language">
+        <option value="ru"{% if current_language == "ru" %} selected{% endif %}>Русский</option>
+        <option value="uz"{% if current_language == "uz" %} selected{% endif %}>O‘zbekcha</option>
+      </select>
+      <button type="submit">{% translate "Go" %}</button>
+    </form>
+  {% endif %}
+{% endblock %}

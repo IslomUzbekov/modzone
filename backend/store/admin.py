@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
+from django.utils.translation import get_language, gettext_lazy as _
 
 from .models import (
     Category, Product, ProductImage, ProductVariant, normalize_color,
@@ -45,6 +46,8 @@ class VariantInlineFormSet(BaseInlineFormSet):
 
 
 class ProductVariantInline(admin.TabularInline):
+    verbose_name = _('product variant')
+    verbose_name_plural = _('Product variants')
     model = ProductVariant
     formset = VariantInlineFormSet
     extra = 1
@@ -57,8 +60,8 @@ class ImageColorChoiceField(forms.ChoiceField):
 
 class ProductImageForm(forms.ModelForm):
     color = ImageColorChoiceField(
-        required=False, label='Цвет',
-        help_text='Общее фото или цвет уже сохранённых вариантов товара.',
+        required=False, label=_('Color'),
+        help_text=_('A general photo or a color of saved product variants.'),
     )
 
     class Meta:
@@ -67,7 +70,7 @@ class ProductImageForm(forms.ModelForm):
 
     def __init__(self, *args, color_choices=(), **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['color'].choices = [('', 'Общие фотографии'), *color_choices]
+        self.fields['color'].choices = [('', _('General photos')), *color_choices]
 
 
 class ProductImageInlineFormSet(BaseInlineFormSet):
@@ -88,29 +91,65 @@ class ProductImageInlineFormSet(BaseInlineFormSet):
 
 
 class ProductImageInline(admin.TabularInline):
+    verbose_name = _('product photo')
+    verbose_name_plural = _('Product images')
     model = ProductImage
     form = ProductImageForm
     formset = ProductImageInlineFormSet
     extra = 1
 
 
+class CategoryContentForm(forms.ModelForm):
+    class Meta:
+        model = Category
+        fields = '__all__'
+        labels = {'name': _('Name (RU)'), 'name_uz': _('Name (UZ)'),
+                  'parent': _('Parent category')}
+
+
+class ProductContentForm(forms.ModelForm):
+    class Meta:
+        model = Product
+        fields = '__all__'
+        labels = {
+            'name': _('Name (RU)'), 'name_uz': _('Name (UZ)'),
+            'description': _('Description (RU)'), 'description_uz': _('Description (UZ)'),
+            'category': _('Category'),
+            'is_published': _('Is published'),
+        }
+
+
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    fields = ('name', 'slug', 'parent')
-    list_display = ('name', 'parent', 'slug')
+    form = CategoryContentForm
+    fields = ('name', 'name_uz', 'slug', 'parent')
+    list_display = ('display_name', 'parent', 'slug')
     list_filter = ('parent',)
     list_select_related = ('parent',)
     autocomplete_fields = ('parent',)
-    prepopulated_fields = {'slug': ('name',)}
-    search_fields = ('name', 'slug')
+    prepopulated_fields = {'slug': ('name_uz', 'name')}
+    search_fields = ('name', 'name_uz', 'slug')
+
+    @admin.display(description=_('Name'), ordering='name')
+    def display_name(self, obj):
+        return obj.get_localized_name(get_language())
 
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ('name', 'category', 'is_published')
+    form = ProductContentForm
+    list_display = ('display_name', 'category', 'is_published')
     list_filter = ('is_published', 'category')
-    search_fields = ('name', 'variants__sku')
+    search_fields = ('name', 'name_uz', 'variants__sku')
     list_select_related = ('category',)
     autocomplete_fields = ('category',)
-    fields = ('name', 'description', 'category', 'is_published')
+    fieldsets = (
+        (_('Russian (RU)'), {'fields': ('name', 'description')}),
+        (_('Uzbek (UZ)'), {'fields': ('name_uz', 'description_uz')}),
+        (_('Catalog'), {'fields': ('category', 'is_published')}),
+    )
     inlines = (ProductVariantInline, ProductImageInline)
+
+    @admin.display(description=_('Name'), ordering='name')
+    def display_name(self, obj):
+        return obj.get_localized_name(get_language())

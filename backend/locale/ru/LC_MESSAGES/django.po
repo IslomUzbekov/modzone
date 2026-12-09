@@ -1,0 +1,103 @@
+# Modzone Admin labels. UTF-8; no runtime translation dependencies.
+
+msgid ""
+msgstr "Project-Id-Version: Modzone\nLanguage: ru\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "A general photo or a color of saved product variants."
+msgstr "Общее фото или цвет уже сохранённых вариантов товара."
+
+msgid "Alt"
+msgstr "Описание изображения"
+
+msgid "Catalog"
+msgstr "Каталог"
+
+msgid "Categories"
+msgstr "Категории"
+
+msgid "Category"
+msgstr "Категория"
+
+msgid "Color"
+msgstr "Цвет"
+
+msgid "Description (RU)"
+msgstr "Описание (RU)"
+
+msgid "Description (UZ)"
+msgstr "Tavsif (UZ)"
+
+msgid "General photos"
+msgstr "Общие фотографии"
+
+msgid "Image"
+msgstr "Изображение"
+
+msgid "Is active"
+msgstr "Активен"
+
+msgid "Is published"
+msgstr "Опубликован"
+
+msgid "Name"
+msgstr "Название"
+
+msgid "Name (RU)"
+msgstr "Название (RU)"
+
+msgid "Name (UZ)"
+msgstr "Nomi (UZ)"
+
+msgid "Parent category"
+msgstr "Родительская категория"
+
+msgid "Price"
+msgstr "Цена"
+
+msgid "Price in UZS"
+msgstr "Цена в UZS"
+
+msgid "Product"
+msgstr "Товар"
+
+msgid "Product image"
+msgstr "Фотография товара"
+
+msgid "Product images"
+msgstr "Фотографии товара"
+
+msgid "Product variant"
+msgstr "Вариант товара"
+
+msgid "Product variants"
+msgstr "Варианты товара"
+
+msgid "Products"
+msgstr "Товары"
+
+msgid "Russian (RU)"
+msgstr "Русский (RU)"
+
+msgid "SKU"
+msgstr "Артикул (SKU)"
+
+msgid "Size"
+msgstr "Размер"
+
+msgid "Slug"
+msgstr "Код адреса"
+
+msgid "Sort order"
+msgstr "Порядок отображения"
+
+msgid "Stock quantity"
+msgstr "Остаток"
+
+msgid "Uzbek (UZ)"
+msgstr "Узбекский (UZ)"
+
+msgid "product photo"
+msgstr "фотографию товара"
+
+msgid "product variant"
+msgstr "вариант товара"

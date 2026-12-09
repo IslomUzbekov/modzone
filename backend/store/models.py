@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import connections, router, transaction
 from django.db.models.functions import Lower, Trim
+from django.utils.translation import gettext_lazy as _
 
 
 def normalize_color(value):
@@ -52,15 +53,17 @@ class LocalizedContentMixin:
 
 
 class Category(LocalizedContentMixin, models.Model):
-    name = models.CharField(max_length=100, blank=True, default='')
-    name_uz = models.CharField(max_length=100, blank=True, default='')
-    slug = models.SlugField(unique=True)
+    name = models.CharField(verbose_name=_('Name (RU)'), max_length=100, blank=True, default='')
+    name_uz = models.CharField(verbose_name=_('Name (UZ)'), max_length=100, blank=True, default='')
+    slug = models.SlugField(verbose_name=_('Slug'), unique=True)
     parent = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.PROTECT,
-        related_name='children',
+        related_name='children', verbose_name=_('Parent category'),
     )
 
     class Meta:
+        verbose_name = _('Category')
+        verbose_name_plural = _('Categories')
         constraints = [
             models.UniqueConstraint(
                 fields=['name'], condition=~models.Q(name=''),
@@ -99,19 +102,24 @@ class Category(LocalizedContentMixin, models.Model):
 
 
 class Product(LocalizedContentMixin, models.Model):
-    name = models.CharField(max_length=255, blank=True, default='')
-    name_uz = models.CharField(max_length=255, blank=True, default='')
-    description = models.TextField(blank=True, default='')
-    description_uz = models.TextField(blank=True, default='')
+    name = models.CharField(verbose_name=_('Name (RU)'), max_length=255, blank=True, default='')
+    name_uz = models.CharField(verbose_name=_('Name (UZ)'), max_length=255, blank=True, default='')
+    description = models.TextField(verbose_name=_('Description (RU)'), blank=True, default='')
+    description_uz = models.TextField(verbose_name=_('Description (UZ)'), blank=True, default='')
     # Historical fields retained for existing sales models/data, not new pricing.
     price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     image = models.ImageField(upload_to='products/', blank=True, null=True)
     category = models.ForeignKey(
         Category, on_delete=models.PROTECT, related_name='products',
+        verbose_name=_('Category'),
     )
     stock = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
-    is_published = models.BooleanField(default=False, db_index=True)
+    is_published = models.BooleanField(verbose_name=_('Is published'), default=False, db_index=True)
+
+    class Meta:
+        verbose_name = _('Product')
+        verbose_name_plural = _('Products')
 
     def __str__(self):
         return self.get_localized_name('ru')
@@ -139,17 +147,19 @@ class ProductVariant(models.Model):
     product = models.ForeignKey(
         Product, on_delete=models.PROTECT, related_name='variants',
     )
-    size = models.CharField(max_length=50, blank=True, default='')
-    color = models.CharField(max_length=80, blank=True, default='')
-    sku = models.CharField(max_length=100, unique=True)
-    price = models.DecimalField(
+    size = models.CharField(verbose_name=_('Size'), max_length=50, blank=True, default='')
+    color = models.CharField(verbose_name=_('Color'), max_length=80, blank=True, default='')
+    sku = models.CharField(verbose_name=_('SKU'), max_length=100, unique=True)
+    price = models.DecimalField(verbose_name=_('Price'),
         max_digits=10, decimal_places=2, validators=[MinValueValidator(0)],
-        help_text='Цена в UZS',
+        help_text=_('Price in UZS'),
     )
-    stock_qty = models.PositiveIntegerField(default=0)
-    is_active = models.BooleanField(default=True)
+    stock_qty = models.PositiveIntegerField(verbose_name=_('Stock quantity'), default=0)
+    is_active = models.BooleanField(verbose_name=_('Is active'), default=True)
 
     class Meta:
+        verbose_name = _('Product variant')
+        verbose_name_plural = _('Product variants')
         ordering = ('pk',)
         constraints = [
             models.UniqueConstraint(
@@ -191,12 +201,14 @@ class ProductImage(models.Model):
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name='images',
     )
-    image = models.ImageField(upload_to='products/')
-    alt = models.CharField(max_length=255, blank=True)
-    sort_order = models.PositiveIntegerField(default=0)
-    color = models.CharField(max_length=80, blank=True, default='')
+    image = models.ImageField(verbose_name=_('Image'), upload_to='products/')
+    alt = models.CharField(verbose_name=_('Alt'), max_length=255, blank=True)
+    sort_order = models.PositiveIntegerField(verbose_name=_('Sort order'), default=0)
+    color = models.CharField(verbose_name=_('Color'), max_length=80, blank=True, default='')
 
     class Meta:
+        verbose_name = _('Product image')
+        verbose_name_plural = _('Product images')
         ordering = ('sort_order', 'pk')
 
     def clean(self):
