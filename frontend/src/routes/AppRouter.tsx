@@ -1,6 +1,5 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import CartPage from '../pages/CartPage'
-import CheckoutPage from '../pages/CheckoutPage'
 import HomePage from '../pages/HomePage'
 import NotFoundPage from '../pages/NotFoundPage' // ✅ Добавляем 404-страницу
 import OrderSuccessPage from '../pages/OrderSuccessPage'
@@ -14,7 +13,7 @@ const AppRouter = () => {
             <Route path="/" element={<HomePage />} />
             <Route path="/product/:id" element={<ProductPage />} />
             <Route path="/cart" element={<CartPage />} />
-            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/checkout" element={<Navigate to="/cart" replace />} />
             <Route path="/success" element={<OrderSuccessPage />} />
             <Route path="*" element={<NotFoundPage />} />{' '}
             {/* ✅ Обрабатываем неизвестные маршруты */}

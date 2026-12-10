@@ -1,10 +1,23 @@
 import { Language } from '../contexts/LanguageContext'
+import { Product } from '../types/product'
+
+const priceLocale = (language: Language) => language === 'ru' ? 'ru-RU' : 'uz-UZ'
+const priceSuffix = (language: Language) => language === 'ru' ? ' сум' : ' so‘m'
+
+export const formatMinorPrice = (minor: bigint, language: Language): string => {
+    const unit = BigInt(100)
+    const whole = (minor / unit).toLocaleString(priceLocale(language))
+    const fraction = (minor % unit).toString().padStart(2, '0').replace(/0$/, '')
+    const separator = new Intl.NumberFormat(priceLocale(language))
+        .formatToParts(1.1).find((part) => part.type === 'decimal')?.value ?? '.'
+    return whole + (minor % unit === BigInt(0) ? '' : separator + fraction) + priceSuffix(language)
+}
 
 export const formatProductPrice = (price: string, language: Language): string => {
-    const amount = Number(price).toLocaleString(language === 'ru' ? 'ru-RU' : 'uz-UZ', {
+    const amount = Number(price).toLocaleString(priceLocale(language), {
         maximumFractionDigits: 2,
     })
-    return amount + (language === 'ru' ? ' сум' : ' so‘m')
+    return amount + priceSuffix(language)
 }
 
 export const productImageUrl = (url: string | null): string | undefined => {
@@ -16,4 +29,18 @@ export const productImageUrl = (url: string | null): string | undefined => {
     } catch {
         return undefined
     }
+}
+
+export const normalizeColor = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+
+export const visiblePhotos = (product: Product, color: string) => {
+    const general = product.images.filter((photo) => photo.color === '')
+    const matching = color ? product.images.filter((photo) => normalizeColor(photo.color) === color) : []
+    if (matching.length) return matching
+    if (general.length) return general
+    if (!color && product.images.length) return product.images
+    // The legacy photo has no color metadata. Use it only if there is no gallery.
+    return !product.images.length && product.image
+        ? [{ id: 0, image: product.image, alt: '', color: '' }]
+        : []
 }

@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { productApi } from '../api/productApi'
+import { useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
-import { Product } from '../types/product'
-import { formatProductPrice, productImageUrl } from '../utils/productDisplay'
+import { Product, ProductVariant } from '../types/product'
+import { formatProductPrice, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './ProductPage.css'
 
 const messages = {
@@ -14,14 +15,18 @@ const messages = {
         error: 'Не удалось загрузить товар', retry: 'Повторить', noImage: 'Изображение недоступно',
         photo: 'Фото', color: 'Цвет', size: 'Размер', noColor: 'Без цвета', noSize: 'Без размера',
         available: 'В наличии', unavailable: 'Нет в наличии', stock: 'Остаток',
-        cart: 'Добавить в корзину',
+        cart: 'Добавить в корзину', quantity: 'Количество', added: 'Добавлено в корзину',
+        increase: 'Увеличить количество', decrease: 'Уменьшить количество',
+        limit: 'Достигнут доступный остаток',
     },
     uz: {
         loading: 'Yuklanmoqda…', invalid: 'Mahsulot raqami noto‘g‘ri', missing: 'Mahsulot topilmadi',
         error: 'Mahsulotni yuklab bo‘lmadi', retry: 'Qayta urinish', noImage: 'Rasm mavjud emas',
         photo: 'Surat', color: 'Rang', size: 'O‘lcham', noColor: 'Rangsiz', noSize: 'O‘lchamsiz',
         available: 'Sotuvda bor', unavailable: 'Sotuvda yo‘q', stock: 'Qoldiq',
-        cart: 'Savatga qo‘shish',
+        cart: 'Savatga qo‘shish', quantity: 'Miqdor', added: 'Savatga qo‘shildi',
+        increase: 'Miqdorni oshirish', decrease: 'Miqdorni kamaytirish',
+        limit: 'Mavjud qoldiq chegarasiga yetildi',
     },
 }
 
@@ -31,20 +36,6 @@ const swatchColors = new Map([
     ['beige', '#dfc9a8'], ['brown', '#805138'], ['pink', '#ec9ebd'],
     ['yellow', '#f3ca45'], ['orange', '#ed8738'], ['purple', '#8055aa'],
 ])
-
-const normalizeColor = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
-
-const visiblePhotos = (product: Product, color: string) => {
-    const general = product.images.filter((photo) => photo.color === '')
-    const matching = color ? product.images.filter((photo) => normalizeColor(photo.color) === color) : []
-    if (matching.length) return matching
-    if (general.length) return general
-    if (!color && product.images.length) return product.images
-    // The legacy photo has no color metadata. Use it only if there is no gallery.
-    return !product.images.length && product.image
-        ? [{ id: 0, image: product.image, alt: '', color: '' }]
-        : []
-}
 
 const Gallery = ({ product, color, language }: { product: Product; color: string; language: Language }) => {
     const [photoId, setPhotoId] = useState<number>()
@@ -76,6 +67,45 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
                     ))}
                 </div>
             )}
+        </div>
+    )
+}
+
+const CartPurchase = ({ productId, variant, language }: {
+    productId: number; variant: ProductVariant; language: Language
+}) => {
+    const { lines, add } = useCart()
+    const text = messages[language]
+    const item = { productId, variantId: variant.id }
+    const inCart = lines.find((line) => line.productId === productId && line.variantId === variant.id)?.quantity ?? 0
+    const remaining = Math.max(0, variant.stock_qty - inCart)
+    const [quantity, setQuantity] = useState(1)
+    const [added, setAdded] = useState(false)
+    const count = Math.min(quantity, remaining)
+
+    const updateQuantity = (next: number) => {
+        setQuantity(next)
+        setAdded(false)
+    }
+
+    return (
+        <div className="product-details__purchase">
+            <div className="product-details__choices" role="group" aria-label={text.quantity}>
+                <button type="button" aria-label={text.decrease} disabled={count <= 1}
+                    onClick={() => updateQuantity(count - 1)}>−</button>
+                <span className="product-details__quantity">{count}</span>
+                <button type="button" aria-label={text.increase} disabled={count >= remaining}
+                    onClick={() => updateQuantity(count + 1)}>+</button>
+            </div>
+            <button className="product-details__cart" type="button" disabled={!count} onClick={() => {
+                add(item, count, variant.stock_qty)
+                setQuantity(1)
+                setAdded(true)
+            }}>{text.cart}</button>
+            <div role="status">
+                {added && <p>{text.added}</p>}
+                {!remaining && <p>{text.limit}</p>}
+            </div>
         </div>
     )
 }
@@ -190,7 +220,9 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                     </fieldset>
                 )}
                 {product.description && <p className="product-details__description">{product.description}</p>}
-                <button className="product-details__cart" type="button" disabled>{text.cart}</button>
+                {variant
+                    ? <CartPurchase key={variant.id} productId={product.id} variant={variant} language={language} />
+                    : <button className="product-details__cart" type="button" disabled>{text.cart}</button>}
             </div>
         </article>
     )

@@ -1,63 +1,84 @@
-// src/contexts/CartContext.tsx
-// Контекст CartContext — для хранения и управления данными корзины
+import { createContext, ReactNode, useContext, useEffect, useState } from 'react'
 
-import React, { createContext, useContext, useEffect, useState } from 'react'
-import { cartApi } from '../api/cartApi'
-import { Cart } from '../types/cart'
-
-/**
---- Контекст корзины ---
-*/
-interface CartContextType {
-    cart: Cart | null
-    isLoading: boolean
-    error: string | null
-    refreshCart: () => void
+export interface CartLine {
+    productId: number
+    variantId: number
+    quantity: number
 }
 
-const CartContext = createContext<CartContextType | undefined>(undefined)
+type CartKey = Omit<CartLine, 'quantity'>
 
-/**
---- Провайдер корзины, загружает корзину при монтировании ---
-*/
-export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [cart, setCart] = useState<Cart | null>(null)
-    const [isLoading, setIsLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+interface CartState {
+    lines: CartLine[]
+    add: (item: CartKey, quantity: number, stock: number) => void
+    setQuantity: (item: CartKey, quantity: number, stock: number) => void
+    remove: (item: CartKey) => void
+    clear: () => void
+}
 
-    const refreshCart = () => {
-        setIsLoading(true)
-        cartApi
-            .get()
-            .then((data) => {
-                setCart(data)
-                setError(null)
-            })
-            .catch(() => {
-                setError('Не удалось загрузить корзину.')
-                setCart(null)
-            })
-            .finally(() => setIsLoading(false))
+const storageKey = 'modzone_cart_v1'
+const CartContext = createContext<CartState | null>(null)
+const positiveInteger = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+
+const readCart = (): CartLine[] => {
+    try {
+        const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+        if (!Array.isArray(stored)) return []
+        const lines: CartLine[] = []
+        const seen = new Set<number>()
+        for (const value of stored as unknown[]) {
+            if (!value || typeof value !== 'object') continue
+            const { productId, variantId, quantity } = value as Partial<Record<keyof CartLine, unknown>>
+            if (!positiveInteger(productId) || !positiveInteger(variantId)
+                || !positiveInteger(quantity) || seen.has(variantId)) continue
+            seen.add(variantId)
+            lines.push({ productId, variantId, quantity })
+        }
+        return lines
+    } catch {
+        return []
     }
+}
+
+const matches = (line: CartKey, item: CartKey) =>
+    line.productId === item.productId && line.variantId === item.variantId
+
+export const CartProvider = ({ children }: { children: ReactNode }) => {
+    const [lines, setLines] = useState(readCart)
 
     useEffect(() => {
-        refreshCart()
-    }, [])
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(lines))
+        } catch {
+            // The cart stays usable for this visit when storage is unavailable.
+        }
+    }, [lines])
 
-    return (
-        <CartContext.Provider value={{ cart, isLoading, error, refreshCart }}>
-            {children}
-        </CartContext.Provider>
-    )
+    const add: CartState['add'] = (item, quantity, stock) => {
+        if (!positiveInteger(quantity) || !positiveInteger(stock)) return
+        setLines((current) => {
+            const existing = current.find((line) => matches(line, item))
+            const next = (existing?.quantity ?? 0) + quantity
+            if (!Number.isSafeInteger(next) || next > stock) return current
+            return existing
+                ? current.map((line) => matches(line, item) ? { ...line, quantity: next } : line)
+                : [...current, { productId: item.productId, variantId: item.variantId, quantity }]
+        })
+    }
+    const setQuantity: CartState['setQuantity'] = (item, quantity, stock) => {
+        if (!positiveInteger(quantity) || !positiveInteger(stock) || quantity > stock) return
+        setLines((current) => current.map((line) => matches(line, item) ? { ...line, quantity } : line))
+    }
+    const remove: CartState['remove'] = (item) =>
+        setLines((current) => current.filter((line) => !matches(line, item)))
+    const clear = () => setLines([])
+
+    return <CartContext.Provider value={{ lines, add, setQuantity, remove, clear }}>{children}</CartContext.Provider>
 }
 
-/**
---- Хук для доступа к корзине ---
-*/
-export const useCart = (): CartContextType => {
+export const useCart = (): CartState => {
     const context = useContext(CartContext)
-    if (!context) {
-        throw new Error('useCart должен использоваться внутри CartProvider')
-    }
+    if (!context) throw new Error('useCart requires CartProvider')
     return context
 }

@@ -1,13 +1,16 @@
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { productApi } from '../api/productApi'
+import { CartProvider } from '../contexts/CartContext'
 import { LanguageProvider, useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
 import ProductPage from './ProductPage'
 
 let mockId = '1'
 
-jest.mock('react-router-dom', () => ({ useParams: () => ({ id: mockId }) }), { virtual: true })
+jest.mock('react-router-dom', () => ({
+    useParams: () => ({ id: mockId }),
+}), { virtual: true })
 jest.mock('axios', () => ({ isAxiosError: (error: { isAxiosError?: boolean }) => error.isAxiosError === true }))
 jest.mock('../api/productApi', () => ({ productApi: { getById: jest.fn() } }))
 
@@ -36,7 +39,7 @@ const Screen = () => {
     return <><button onClick={() => setLanguage('uz')}>UZ</button><ProductPage /></>
 }
 
-const renderPage = () => render(<LanguageProvider><Screen /></LanguageProvider>)
+const renderPage = () => render(<CartProvider><LanguageProvider><Screen /></LanguageProvider></CartProvider>)
 
 beforeEach(() => {
     mockId = '1'
@@ -62,7 +65,7 @@ test('selects in-stock variants and updates price, stock and photos without fetc
     expect(screen.getByText('Остаток: 6')).toBeInTheDocument()
     expect(screen.getByAltText('General')).toBeInTheDocument()
     expect(getById).toHaveBeenCalledTimes(1)
-    expect(button('Добавить в корзину')).toBeDisabled()
+    expect(button('Добавить в корзину')).toBeEnabled()
 })
 
 test('preserves the selected variant when language changes', async () => {
@@ -110,7 +113,7 @@ test('uses a size-free and color-free variant and resets selection on another pr
         ...product, id: 2, name: 'Сумка', images: [], image: '/media/bag.jpg',
         variants: [{ ...product.variants[0], id: 5, color: '', color_key: '', size: '', stock_qty: 9 }],
     })
-    rerender(<LanguageProvider><Screen /></LanguageProvider>)
+    rerender(<CartProvider><LanguageProvider><Screen /></LanguageProvider></CartProvider>)
     await screen.findByRole('heading', { name: 'Сумка' })
     expect(screen.getByText('Остаток: 9')).toBeInTheDocument()
     expect(screen.getByAltText('Сумка')).toHaveAttribute('src', '/media/bag.jpg')
@@ -160,4 +163,23 @@ test('shows standard and custom swatches with selected and disabled states', asy
     fireEvent.click(button('Sea Glass'))
     expect(button('Sea Glass')).toHaveAttribute('aria-pressed', 'true')
     expect(button('White')).toHaveAttribute('aria-pressed', 'false')
+})
+
+
+test('adds selected variants, merges repeated adds and respects remaining stock', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Футболка' })
+    fireEvent.click(button('M'))
+    fireEvent.click(button('Добавить в корзину'))
+    expect(screen.getByRole('status')).toHaveTextContent('Добавлено в корзину')
+    fireEvent.click(button('Добавить в корзину'))
+    expect(button('Добавить в корзину')).toBeDisabled()
+    expect(screen.getByText('Достигнут доступный остаток')).toBeInTheDocument()
+    fireEvent.click(button('Black'))
+    fireEvent.click(button('Увеличить количество'))
+    fireEvent.click(button('Добавить в корзину'))
+    expect(JSON.parse(localStorage.getItem('modzone_cart_v1') ?? 'null')).toEqual([
+        { productId: 1, variantId: 2, quantity: 2 },
+        { productId: 1, variantId: 3, quantity: 2 },
+    ])
 })

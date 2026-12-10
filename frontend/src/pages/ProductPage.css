@@ -213,3 +213,17 @@
         padding: 24px;
     }
 }
+
+.product-details__purchase {
+    margin-top: 16px;
+}
+
+.product-details__quantity {
+    align-self: center;
+    min-width: 2ch;
+    text-align: center;
+}
+
+.product-details__purchase p {
+    margin-top: 8px;
+}
