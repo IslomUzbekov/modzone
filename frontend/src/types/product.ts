@@ -1,13 +1,30 @@
-// src/types/product.ts
-import { Category } from './category'
+export interface ProductVariant {
+    id: number
+    sku: string
+    size: string
+    color: string
+    color_key: string
+    price: string
+    stock_qty: number
+}
+
+export interface ProductImage {
+    id: number
+    image: string
+    alt: string
+    color: string
+}
 
 export interface Product {
     id: number
     name: string
     description: string
-    price: number // Теперь это number
+    price: string | null
     image: string | null
-    category: Category
+    category: number
     stock: number
-    created_at: Date // Теперь это Date
+    created_at: string
+    currency: string
+    variants: ProductVariant[]
+    images: ProductImage[]
 }

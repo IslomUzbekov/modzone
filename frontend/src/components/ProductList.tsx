@@ -37,8 +37,8 @@ const ProductList = ({ products, language }: ProductListProps) => (
                 <h2>{product.name}</h2>
                 <p>{product.description}</p>
                 <p>
-                    {Number(product.price).toLocaleString('ru-RU')}{' '}
-                    {language === 'ru' ? 'сум' : 'so‘m'}
+                    {product.price === null ? '—' : Number(product.price).toLocaleString('ru-RU') + ' '}
+                    {product.price !== null && (language === 'ru' ? 'сум' : 'so‘m')}
                 </p>
                 <button type="button" disabled>
                     {language === 'ru' ? 'Добавить в корзину' : 'Savatga qo‘shish'}
