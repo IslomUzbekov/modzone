@@ -370,8 +370,8 @@ class CatalogTests(APITestCase):
         self.product.refresh_from_db()
         self.assertEqual(self.product.name, "Boots")
 
-    def test_sales_routes_stay_absent(self):
-        for path in ("orders", "cart", "checkout", "admin/products"):
+    def test_legacy_sales_routes_stay_absent(self):
+        for path in ("cart", "checkout", "orders/checkout", "admin/products"):
             self.assertEqual(
                 self.client.post(
                     f"/api/{path}/",
@@ -383,13 +383,13 @@ class CatalogTests(APITestCase):
 
 
 class FoundationTests(TestCase):
-    def test_standard_user_and_sales_not_exposed(self):
+    def test_standard_user_and_expected_admin_registrations(self):
         self.assertEqual(get_user_model()._meta.label, "auth.User")
         for model in (Cart, Order):
             self.assertIs(
                 model._meta.get_field("user").remote_field.model,
                 get_user_model(),
             )
-            self.assertFalse(admin.site.is_registered(model))
-        for model in (Category, Product):
+        self.assertFalse(admin.site.is_registered(Cart))
+        for model in (Category, Product, Order):
             self.assertTrue(admin.site.is_registered(model))

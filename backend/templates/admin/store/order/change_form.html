@@ -1,0 +1,7 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+    {{ block.super }}
+    {% if has_change_permission and original.idempotency_key %}
+        <li><a href="{% url 'admin:store_order_operations' original.pk %}">Действия с заказом</a></li>
+    {% endif %}
+{% endblock %}

@@ -13,12 +13,8 @@ export const formatMinorPrice = (minor: bigint, language: Language): string => {
     return whole + (minor % unit === BigInt(0) ? '' : separator + fraction) + priceSuffix(language)
 }
 
-export const formatProductPrice = (price: string, language: Language): string => {
-    const amount = Number(price).toLocaleString(priceLocale(language), {
-        maximumFractionDigits: 2,
-    })
-    return amount + priceSuffix(language)
-}
+export const formatProductPrice = (price: string, language: Language): string =>
+    formatMinorPrice(priceToMinor(price), language)
 
 export const productImageUrl = (url: string | null): string | undefined => {
     if (!url) return undefined
@@ -43,4 +39,9 @@ export const visiblePhotos = (product: Product, color: string) => {
     return !product.images.length && product.image
         ? [{ id: 0, image: product.image, alt: '', color: '' }]
         : []
+}
+
+export const priceToMinor = (price: string): bigint => {
+    const [whole, fraction = ''] = price.split('.')
+    return BigInt(whole + fraction.padEnd(2, '0'))
 }

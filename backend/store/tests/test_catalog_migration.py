@@ -144,3 +144,41 @@ class LocalizationMigrationTests(TransactionTestCase):
     def restore_latest(self):
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
+
+class CheckoutCompatibilityMigrationTests(TransactionTestCase):
+    def test_legacy_orders_and_stock_survive_telegram_and_checkout_migrations(self):
+        old = [("store", "0011_alter_productvariant_sku")]
+        new = [("store", "0014_order_events_and_notifications")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(old)
+        apps = executor.loader.project_state(old).apps
+        buyer = apps.get_model("auth", "User").objects.create(username="legacy-buyer")
+        category = apps.get_model("store", "Category").objects.create(name="Old", slug="old")
+        product = apps.get_model("store", "Product").objects.create(name="Old", category=category)
+        variant = apps.get_model("store", "ProductVariant").objects.create(
+            product=product, sku="OLD", price=12, stock_qty=5,
+        )
+        order_model = apps.get_model("store", "Order")
+        # The old schema admitted negative historical totals.
+        order = order_model.objects.create(user=buyer, status="shipped", total_price=Decimal("-12.00"))
+        item = apps.get_model("store", "OrderItem").objects.create(
+            order=order, product=product, quantity=1, price=Decimal("12.00"),
+        )
+
+        try:
+            executor = MigrationExecutor(connection)
+            executor.migrate(new)
+        except Exception:
+            order_model.objects.filter(pk=order.pk).delete()
+            MigrationExecutor(connection).migrate(new)
+            raise
+
+        apps = executor.loader.project_state(new).apps
+        saved = apps.get_model("store", "Order").objects.get(pk=order.pk)
+        self.assertEqual((saved.user_id, saved.status, saved.total_price), (buyer.pk, "shipped", Decimal("-12.00")))
+        self.assertIsNone(saved.idempotency_key)
+        saved_item = apps.get_model("store", "OrderItem").objects.get(pk=item.pk)
+        self.assertEqual((saved_item.product_id, saved_item.price, saved_item.quantity), (product.pk, Decimal("12.00"), 1))
+        self.assertIsNone(saved_item.variant_id)
+        self.assertEqual(apps.get_model("store", "ProductVariant").objects.get(pk=variant.pk).stock_qty, 5)
+        self.assertFalse(apps.get_model("store", "TelegramProfile").objects.exists())

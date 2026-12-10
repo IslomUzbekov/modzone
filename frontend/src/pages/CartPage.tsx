@@ -5,7 +5,7 @@ import { productApi } from '../api/productApi'
 import { CartLine, useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
-import { formatMinorPrice, formatProductPrice, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
+import { formatMinorPrice, formatProductPrice, normalizeColor, priceToMinor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './CartPage.css'
 
 const messages = {
@@ -16,7 +16,7 @@ const messages = {
         lowStock: 'Недостаточно товара', fix: (count: number) => 'Уменьшить количество до ' + count,
         unit: 'За единицу', subtotal: 'Сумма', total: 'Итого', remove: 'Удалить',
         more: 'Увеличить количество', less: 'Уменьшить количество', quantity: 'Количество',
-        checkout: 'Оформление пока недоступно', noImage: 'Нет фото',
+        checkout: 'Оформить заказ', noImage: 'Нет фото',
     },
     uz: {
         title: 'Savat', catalog: 'Katalogga', empty: 'Savat bo‘sh', clear: 'Savatni tozalash',
@@ -25,7 +25,7 @@ const messages = {
         lowStock: 'Qoldiq yetarli emas', fix: (count: number) => 'Miqdorni ' + count + ' gacha kamaytirish',
         unit: 'Bir dona narxi', subtotal: 'Summa', total: 'Jami', remove: 'Olib tashlash',
         more: 'Miqdorni oshirish', less: 'Miqdorni kamaytirish', quantity: 'Miqdor',
-        checkout: 'Buyurtma berish hozircha mavjud emas', noImage: 'Rasm yo‘q',
+        checkout: 'Buyurtma berish', noImage: 'Rasm yo‘q',
     },
 }
 
@@ -39,17 +39,11 @@ const fetchCartProduct = async (id: number, language: Language): Promise<Product
     }
 }
 
-const subtotalFor = (price: string, quantity: number): bigint => {
-    // The catalog returns DecimalField values with at most two fractional digits.
-    const [whole, decimals = ''] = price.split('.')
-    return BigInt(whole + decimals.padEnd(2, '0')) * BigInt(quantity)
-}
-
 const resolveLine = (line: CartLine, result: ProductResult | undefined) => {
     const product = result?.status === 'ready' ? result.product : undefined
     const variant = product?.variants.find((item) => item.id === line.variantId)
     const subtotal = variant && line.quantity <= variant.stock_qty
-        ? subtotalFor(variant.price, line.quantity) : undefined
+        ? priceToMinor(variant.price) * BigInt(line.quantity) : undefined
     return { line, product, variant, subtotal, result }
 }
 
@@ -161,7 +155,9 @@ const CartPage = () => {
                         <p aria-live="polite">
                             {text.total}: {total === undefined ? '—' : formatMinorPrice(total, language)}
                         </p>
-                        <button type="button" disabled>{text.checkout}</button>
+                        {total !== undefined
+                            ? <Link to="/checkout">{text.checkout}</Link>
+                            : <button type="button" disabled>{text.checkout}</button>}
                     </footer>
                 </>
             )}

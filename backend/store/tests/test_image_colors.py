@@ -310,6 +310,7 @@ class ImageColorAdminTests(TestCase):
                     f"variants-{i}-color": "Green",
                     f"variants-{i}-price": "1",
                     f"variants-{i}-stock_qty": "0",
+                    f"variants-{i}-stock_at_load": variant.stock_qty,
                     f"variants-{i}-is_active": "on",
                 }
             )
@@ -343,6 +344,7 @@ class ImageColorAdminTests(TestCase):
                     f"variants-{i}-color": variant.color,
                     f"variants-{i}-price": "1",
                     f"variants-{i}-stock_qty": "0",
+                    f"variants-{i}-stock_at_load": variant.stock_qty,
                     f"variants-{i}-is_active": "on",
                 }
             )

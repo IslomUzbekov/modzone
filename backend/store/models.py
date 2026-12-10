@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, connections, models, router, transaction
 from django.db.models.functions import Lower, Trim
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 
@@ -369,29 +370,74 @@ class CartItem(models.Model):
 
 
 class Order(models.Model):
-    """
-    Заказ, оформленный пользователем.
-    """
+    class Status(models.TextChoices):
+        CREATED = "created", "Создан"
+        AWAITING = "awaiting", "Ожидает подтверждения"
+        CONFIRMED = "confirmed", "Подтверждён"
+        PREPARING = "preparing", "Готовится"
+        DISPATCHED = "dispatched", "Передан в доставку"
+        DELIVERED = "delivered", "Выполнен"
+        CANCELLED = "cancelled", "Отменён"
+        FAILED = "failed", "Доставка не удалась"
+        REFUSED = "refused", "Отказ при доставке"
 
-    STATUS_CHOICES = [
-        ("pending", "Ожидает оплаты"),
-        ("paid", "Оплачен"),
-        ("shipped", "Отправлен"),
-        ("cancelled", "Отменён"),
-    ]
+    class Payment(models.TextChoices):
+        CASH = "cash", "При получении"
+        TRANSFER = "transfer", "Ручной перевод"
+
+    class PaymentStatus(models.TextChoices):
+        UNPAID = "unpaid", "Не подтверждён"
+        VERIFIED = "verified", "Подтверждён вручную"
+
+    class Fulfillment(models.TextChoices):
+        PICKUP = "pickup", "Самовывоз"
+        DELIVERY = "delivery", "Доставка"
+
+    STATUS_CHOICES = [("pending", "Ожидает оплаты"), ("paid", "Оплачен"),
+                      ("shipped", "Отправлен"), *Status.choices]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
-    total_price = models.DecimalField(max_digits=10, decimal_places=2)
+    total_price = models.DecimalField(max_digits=22, decimal_places=2, null=True)
+    subtotal = models.DecimalField(max_digits=22, decimal_places=2, null=True)
+    delivery_fee = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    customer_name = models.CharField(max_length=150, blank=True)
+    phone = models.CharField(max_length=32, blank=True)
+    fulfillment = models.CharField(max_length=12, choices=Fulfillment.choices, blank=True)
+    address = models.CharField(max_length=500, blank=True)
+    pickup_details = models.CharField(max_length=500, blank=True)
+    delivery_terms = models.CharField(max_length=500, blank=True)
+    comment = models.CharField(max_length=500, blank=True)
+    payment_method = models.CharField(max_length=12, choices=Payment.choices, blank=True)
+    payment_status = models.CharField(max_length=12, choices=PaymentStatus.choices, blank=True)
+    transfer_instructions = models.CharField(max_length=500, blank=True)
+    idempotency_key = models.UUIDField(null=True, editable=False)
+    request_digest = models.CharField(max_length=64, blank=True, editable=False)
+    stock_restored = models.BooleanField(default=False, editable=False)
+    delivery_attempted = models.BooleanField(default=False)
+    delivery_expense = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    delivery_note = models.CharField(max_length=500, blank=True)
 
-    def __str__(self) -> str:
-        return f"Order #{self.id} - {self.status}"
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "idempotency_key"), name="unique_order_request"),
+            models.CheckConstraint(
+                check=(
+                    models.Q(idempotency_key__isnull=True)
+                    | models.Q(subtotal__gte=0, delivery_fee__gte=0, total_price__gte=0, delivery_expense__gte=0)
+                ),
+                name="nonnegative_order_amounts",
+            ),
+        ]
 
-    def update_total_price(self) -> None:
-        total = sum(item.get_total_price() for item in self.items.all())
-        self.total_price = total
-        self.save()
+    @property
+    def number(self):
+        return f"MZ-{self.pk}"
+
+    def __str__(self):
+        return f"{self.number} ({self.status})"
 
 
 class OrderItem(models.Model):
@@ -408,14 +454,105 @@ class OrderItem(models.Model):
             "Продукт, добавленный в заказ. " "Может быть удалён из каталога позже."
         ),
     )
+    variant = models.ForeignKey(
+        ProductVariant, on_delete=models.PROTECT, null=True, related_name="order_items",
+    )
+    product_name = models.CharField(max_length=255, blank=True)
+    color = models.CharField(max_length=80, blank=True)
+    size = models.CharField(max_length=50, blank=True)
+    line_subtotal = models.DecimalField(max_digits=22, decimal_places=2, null=True)
     quantity = models.PositiveIntegerField()
     price = models.DecimalField(
         max_digits=10, decimal_places=2, help_text="Копия цены на момент оформления."
     )
 
     def __str__(self) -> str:
-        product_name = self.product.name if self.product else "Неизвестный товар"
+        product_name = self.product_name or (self.product.name if self.product else "Неизвестный товар")
         return f"{self.quantity} × {product_name}"
 
     def get_total_price(self) -> Decimal:
         return self.price * self.quantity
+
+class TelegramProfile(models.Model):
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="telegram_profile",
+    )
+    telegram_id = models.PositiveBigIntegerField(unique=True)
+    browser_subject = models.CharField(max_length=255, null=True, unique=True)
+    can_message = models.BooleanField(default=False)
+    notify_confirmation = models.BooleanField(default=False)
+    notify_status = models.BooleanField(default=False)
+    notify_delivery = models.BooleanField(default=False)
+    notify_marketing = models.BooleanField(default=False)
+    notification_language = models.CharField(max_length=2, choices=[("ru", "Русский"), ("uz", "O‘zbekcha")], default="uz")
+
+
+class TelegramLoginProof(models.Model):
+    digest = models.CharField(max_length=64, primary_key=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class StoreSettings(models.Model):
+    class DeliveryMode(models.TextChoices):
+        DISABLED = "disabled", "Выключена"
+        FREE = "free", "Бесплатная в заявленной зоне"
+        FIXED = "fixed", "Фиксированная цена в заявленной зоне"
+        QUOTE = "quote", "Подтверждение продавцом"
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    pickup_enabled = models.BooleanField(default=False)
+    pickup_details = models.CharField(max_length=500, blank=True)
+    delivery_mode = models.CharField(max_length=12, choices=DeliveryMode.choices, default=DeliveryMode.DISABLED)
+    coverage = models.CharField(max_length=500, blank=True)
+    fixed_fee = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                    validators=[MinValueValidator(Decimal("0.01"))])
+    transfer_enabled = models.BooleanField(default=False)
+    transfer_instructions = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        verbose_name = "Настройки оформления"
+        verbose_name_plural = "Настройки оформления"
+        constraints = [models.CheckConstraint(check=models.Q(pk=1), name="single_store_settings")]
+
+    def clean(self):
+        errors = {}
+        if self.pickup_enabled and not self.pickup_details.strip():
+            errors["pickup_details"] = "Укажите адрес и условия самовывоза."
+        if self.delivery_mode in {"free", "fixed"} and not self.coverage.strip():
+            errors["coverage"] = "Укажите зону доставки."
+        if self.delivery_mode == "fixed" and not self.fixed_fee:
+            errors["fixed_fee"] = "Укажите фиксированную цену."
+        if self.transfer_enabled and not self.transfer_instructions.strip():
+            errors["transfer_instructions"] = "Укажите инструкции покупателю."
+        if errors:
+            raise ValidationError(errors)
+
+class OrderEvent(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="events")
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    kind = models.CharField(max_length=24)
+    previous_status = models.CharField(max_length=20, blank=True)
+    status = models.CharField(max_length=20)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class OrderNotification(models.Model):
+    class State(models.TextChoices):
+        PENDING = "pending", "Ожидает отправки"
+        SENDING = "sending", "Отправляется"
+        SENT = "sent", "Отправлено"
+        DISCARDED = "discarded", "Пропущено"
+        FAILED = "failed", "Отклонено"
+        UNCERTAIN = "uncertain", "Результат неизвестен"
+
+    event = models.OneToOneField(OrderEvent, on_delete=models.PROTECT)
+    recipient = models.ForeignKey(TelegramProfile, on_delete=models.PROTECT)
+    preference = models.CharField(max_length=24)
+    state = models.CharField(max_length=12, choices=State.choices, default=State.PENDING)
+    available_at = models.DateTimeField(default=timezone.now)
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        indexes = [models.Index(fields=("state", "available_at"), name="notification_queue_idx")]

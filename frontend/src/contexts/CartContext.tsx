@@ -14,6 +14,7 @@ interface CartState {
     setQuantity: (item: CartKey, quantity: number, stock: number) => void
     remove: (item: CartKey) => void
     clear: () => void
+    consume: (purchased: CartLine[]) => void
 }
 
 const storageKey = 'modzone_cart_v1'
@@ -72,9 +73,15 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     }
     const remove: CartState['remove'] = (item) =>
         setLines((current) => current.filter((line) => !matches(line, item)))
+    const consume: CartState['consume'] = (purchased) => setLines((current) => current
+        .map((line) => ({
+            ...line,
+            quantity: line.quantity - (purchased.find((item) => matches(line, item))?.quantity ?? 0),
+        }))
+        .filter((line) => line.quantity > 0))
     const clear = () => setLines([])
 
-    return <CartContext.Provider value={{ lines, add, setQuantity, remove, clear }}>{children}</CartContext.Provider>
+    return <CartContext.Provider value={{ lines, add, setQuantity, remove, clear, consume }}>{children}</CartContext.Provider>
 }
 
 export const useCart = (): CartState => {

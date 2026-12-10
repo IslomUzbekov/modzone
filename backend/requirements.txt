@@ -9,3 +9,4 @@ python-dotenv==1.1.0
 redis==6.0.0
 sqlparse==0.5.3
 tzdata==2025.2
+PyJWT[crypto]==2.15.1

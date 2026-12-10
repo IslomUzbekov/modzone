@@ -1,19 +1,32 @@
 from django import forms
 from django.contrib import admin
 from django.contrib.admin.widgets import AdminTextInputWidget
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.forms.models import BaseInlineFormSet
+from django.http import HttpResponseNotAllowed, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 from .models import (
     Category,
+    Order,
+    OrderEvent,
+    OrderItem,
+    OrderNotification,
+    StoreSettings,
     Product,
     ProductImage,
     ProductVariant,
     generate_unique_sku,
     normalize_color,
 )
+from .services.checkout import OrderError
+from .services.order_lifecycle import TERMINAL, TRANSITIONS, manage_order
+
 
 
 class VariantInlineFormSet(BaseInlineFormSet):
@@ -61,6 +74,23 @@ class VariantInlineFormSet(BaseInlineFormSet):
 
 
 class ProductVariantForm(forms.ModelForm):
+    stock_at_load = forms.IntegerField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial["stock_at_load"] = self.instance.stock_qty
+
+    def clean(self):
+        data = super().clean()
+        if self.instance.pk and not data.get("DELETE"):
+            current_stock = ProductVariant.objects.select_for_update().values_list(
+                "stock_qty", flat=True,
+            ).get(pk=self.instance.pk)
+            if data.get("stock_at_load") != current_stock:
+                self.add_error("stock_qty", "Остаток изменился. Обновите страницу перед сохранением.")
+        return data
+
     class Meta:
         model = ProductVariant
         fields = "__all__"
@@ -233,6 +263,13 @@ class ProductAdmin(admin.ModelAdmin):
     )
     inlines = (ProductVariantInline, ProductImageInline)
 
+    def get_object(self, request, object_id, from_field=None):
+        obj = super().get_object(request, object_id, from_field)
+        if obj is not None and request.method == "POST" and transaction.get_connection().in_atomic_block:
+            # Match checkout's lock order: product before variant rows.
+            Product.objects.select_for_update().only("pk").get(pk=obj.pk)
+        return obj
+
     @admin.display(description=_("Name"), ordering="name")
     def display_name(self, obj):
         return obj.get_localized_name(get_language())
@@ -242,3 +279,134 @@ class ProductAdmin(admin.ModelAdmin):
             "store/admin/product_color_choices.js",
             "store/admin/product_variant_presets.js",
         )
+
+class OrderItemInline(admin.TabularInline):
+    model = OrderItem
+    extra = 0
+    can_delete = False
+    fields = ("product_name", "product", "variant", "color", "size", "quantity", "price", "line_subtotal")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class OrderEventInline(admin.TabularInline):
+    model = OrderEvent
+    extra = 0
+    can_delete = False
+    fields = ("kind", "actor", "previous_status", "status", "amount", "note", "created_at")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class OrderOperationForm(forms.Form):
+    operation = forms.ChoiceField(label="Действие")
+    amount = forms.DecimalField(label="Сумма в UZS", required=False, min_value=0, max_digits=12, decimal_places=2)
+    note = forms.CharField(label="Примечание", required=False, max_length=500, widget=forms.Textarea)
+
+    def __init__(self, *args, order, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [(value, label) for value, label in Order.Status.choices if value in TRANSITIONS.get(order.status, set())]
+        if order.total_price is None and order.fulfillment == Order.Fulfillment.DELIVERY and order.status not in TERMINAL:
+            choices.append(("confirm_fee", "Подтвердить стоимость доставки"))
+        if (order.total_price is not None and order.payment_status == Order.PaymentStatus.UNPAID
+                and order.status not in TERMINAL - {Order.Status.DELIVERED}):
+            choices.append(("verify_payment", "Подтвердить оплату вручную"))
+        if order.status == Order.Status.DISPATCHED and not order.delivery_attempted:
+            choices.append(("mark_attempted", "Отметить попытку доставки"))
+        if order.delivery_attempted:
+            choices.append(("record_expense", "Записать расход продавца"))
+        if order.status in {Order.Status.FAILED, Order.Status.REFUSED} and not order.stock_restored:
+            choices.append(("restock_return", "Подтвердить возврат товара на склад"))
+        self.fields["operation"].choices = [("", "Выберите действие"), *choices]
+
+
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    list_display = ("number", "customer_name", "status", "payment_status", "fulfillment", "total_price", "created_at")
+    list_filter = ("status", "payment_status", "fulfillment", "payment_method")
+    search_fields = ("=pk", "customer_name", "phone", "items__product_name")
+    inlines = (OrderItemInline, OrderEventInline)
+    exclude = ("request_digest", "idempotency_key")
+    readonly_fields = ("number",) + tuple(
+        field.name for field in Order._meta.fields if field.name not in {"id", "request_digest", "idempotency_key"}
+    )
+    change_form_template = "admin/store/order/change_form.html"
+
+    def get_search_results(self, request, queryset, search_term):
+        if search_term.upper().startswith("MZ-") and search_term[3:].isdigit():
+            search_term = search_term[3:]
+        return super().get_search_results(request, queryset, search_term)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if request.method not in {"GET", "HEAD"}:
+            return HttpResponseNotAllowed(["GET", "HEAD"])
+        context = {**(extra_context or {}), "show_save": False, "show_save_and_continue": False}
+        return super().change_view(request, object_id, form_url, context)
+
+    def get_urls(self):
+        return [
+            path("<int:pk>/operations/", self.admin_site.admin_view(self.operations), name="store_order_operations"),
+            *super().get_urls(),
+        ]
+
+    def operations(self, request, pk):
+        order = get_object_or_404(self.get_queryset(request), pk=pk, idempotency_key__isnull=False)
+        if not self.has_change_permission(request, order):
+            raise PermissionDenied
+        form = OrderOperationForm(request.POST or None, order=order)
+        if request.method == "POST" and form.is_valid():
+            try:
+                manage_order(pk, request.user, **form.cleaned_data)
+            except OrderError as error:
+                messages_by_code = {
+                    "delivery_fee_pending": "Сначала подтвердите стоимость доставки.",
+                    "wrong_fulfillment": "Действие не подходит к способу получения.",
+                    "delivery_reason_required": "Укажите причину.",
+                    "amount_required": "Укажите сумму.",
+                    "payment_not_verifiable": "Для оплаты при получении сначала завершите заказ.",
+                    "expense_not_allowed": "Укажите сумму расхода после попытки доставки.",
+                    "stock_limit": "Возврат превысит допустимый остаток. Проверьте склад.",
+                }
+                form.add_error(None, messages_by_code.get(error.code, "Действие недоступно в текущем состоянии заказа."))
+            else:
+                self.message_user(request, "Действие сохранено.")
+                return HttpResponseRedirect(reverse("admin:store_order_change", args=[pk]))
+        return TemplateResponse(request, "admin/store/order/operations.html", {
+            **self.admin_site.each_context(request), "title": f"Действия с заказом {order.number}",
+            "form": form, "order": order, "opts": self.model._meta,
+        })
+
+
+@admin.register(StoreSettings)
+class StoreSettingsAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return not StoreSettings.objects.exists() and super().has_add_permission(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OrderNotification)
+class OrderNotificationAdmin(admin.ModelAdmin):
+    list_display = ("event", "state", "attempts", "available_at")
+    list_filter = ("state",)
+    readonly_fields = ("event", "recipient", "preference", "state", "attempts", "available_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

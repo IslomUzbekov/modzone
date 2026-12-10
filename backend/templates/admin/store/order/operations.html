@@ -1,0 +1,10 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+    <p><a href="{% url 'admin:store_order_change' order.pk %}">К заказу {{ order.number }}</a></p>
+    <p>{{ order.get_status_display }}</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Применить</button>
+    </form>
+{% endblock %}

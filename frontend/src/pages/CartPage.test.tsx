@@ -2,6 +2,7 @@ import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
+import { storefrontRequest } from '../api/storefront'
 import { productApi } from '../api/productApi'
 import { CartProvider } from '../contexts/CartContext'
 import { LanguageProvider, useLanguage } from '../contexts/LanguageContext'
@@ -14,6 +15,9 @@ jest.mock('react-router-dom', () => {
     return jest.requireActual('react-router')
 }, { virtual: true })
 jest.mock('axios', () => ({ isAxiosError: (error: { isAxiosError?: boolean }) => error.isAxiosError === true }))
+jest.mock('../api/storefront', () => ({
+    storefrontRequest: jest.fn(),
+}))
 jest.mock('../api/categoryApi', () => ({ categoryApi: {} }))
 jest.mock('../api/productApi', () => ({ productApi: { getById: jest.fn() } }))
 
@@ -61,7 +65,7 @@ test('refreshes once per product and updates exact totals, quantity and persiste
     page.unmount()
     open()
     await waitFor(() => expect(total()).toHaveTextContent('24,02 сум'))
-    expect(button('Оформление пока недоступно')).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Оформить заказ' })).toHaveAttribute('href', '/checkout')
     fireEvent.click(button('Очистить корзину'))
     expect(screen.getByText('Корзина пуста')).toBeInTheDocument()
     expect(saved()).toEqual([])
@@ -103,11 +107,12 @@ test('retries API failures, marks zero stock and recovers from corrupted storage
     expect(saved()).toEqual([line(10, 2)])
 })
 
-test('redirects legacy checkout to the cart and exposes the cart link', async () => {
+test('requires login at checkout and keeps the public cart link', async () => {
+    jest.mocked(storefrontRequest).mockResolvedValue({ user: null, csrf: 'test', oidc_available: true })
     store(line(10, 1))
     render(<MemoryRouter initialEntries={['/checkout']}>
         <CartProvider><LanguageProvider><App /></LanguageProvider></CartProvider>
     </MemoryRouter>)
-    expect(await screen.findByRole('button', { name: 'Оформление пока недоступно' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Войти через Telegram' })).toBeEnabled()
     expect(screen.getByRole('link', { name: 'Корзина (1)' })).toHaveAttribute('href', '/cart')
 })

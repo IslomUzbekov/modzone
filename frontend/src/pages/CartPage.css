@@ -128,3 +128,34 @@
         grid-template-columns: 84px minmax(0, 1fr);
     }
 }
+
+.checkout-form fieldset {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin: 12px 0;
+    padding: 0;
+    border: 0;
+}
+
+.checkout-form label {
+    display: grid;
+    gap: 5px;
+}
+
+.checkout-form :is(input:not([type='checkbox']), select, textarea) {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #8291a1;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+}
+
+.checkout-form .checkout-form__check {
+    display: flex;
+    align-items: start;
+}

@@ -1,81 +1,244 @@
-// src/pages/CheckoutPage.tsx
-// Страница оформление заказа
+import { FormEvent, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { productApi } from '../api/productApi'
+import { storefrontRequest, StorefrontError } from '../api/storefront'
+import { OrderSummary } from '../components/OrderSummary'
+import { useAuth } from '../contexts/AuthContext'
+import { useCart } from '../contexts/CartContext'
+import { useLanguage } from '../contexts/LanguageContext'
+import { Product } from '../types/product'
+import { ShopperOrder } from '../types/shopperOrder'
+import { formatMinorPrice, formatProductPrice, priceToMinor } from '../utils/productDisplay'
 
-import { useEffect, useState } from 'react'
-import { cartApi } from '../api/cartApi'
-import { orderApi } from '../api/orderApi'
-import { Cart } from '../types/cart'
+interface Options {
+    pickup: string | null
+    delivery: { fee: string | null; zone: string } | null
+    payments: ('cash' | 'transfer')[]
+}
 
-const CheckoutPage = () => {
-    const [cart, setCart] = useState<Cart | null>(null)
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
-    const [address, setAddress] = useState('')
-    const [paymentMethod, setPaymentMethod] = useState('card') // Можно добавить выбор оплаты
+interface CheckoutAttempt {
+    cart: string
+    key: string
+    language: 'ru' | 'uz'
+}
+
+const attemptStorageKey = 'modzone_checkout_attempt'
+
+function readAttempt(): CheckoutAttempt | null {
+    try {
+        const value = JSON.parse(sessionStorage.getItem(attemptStorageKey) ?? 'null')
+        return value && typeof value.cart === 'string' && typeof value.key === 'string'
+            && /^[a-f0-9]{32}$/.test(value.key) && (value.language === 'ru' || value.language === 'uz')
+            ? { cart: value.cart, key: value.key, language: value.language } : null
+    } catch {
+        return null
+    }
+}
+
+function rememberAttempt(attempt: CheckoutAttempt | null) {
+    try {
+        if (attempt) sessionStorage.setItem(attemptStorageKey, JSON.stringify(attempt))
+        else sessionStorage.removeItem(attemptStorageKey)
+    } catch {
+        // In-memory retries still work when session storage is unavailable.
+    }
+}
+
+const words = {
+    ru: {
+        title: 'Оформление заказа', accepted: 'Заказ принят', history: 'Мои заказы', back: 'К корзине',
+        loading: 'Проверяем корзину…', loadError: 'Не удалось проверить товары или условия доставки',
+        retry: 'Повторить', unavailable: 'Проверьте наличие и количество товаров в корзине',
+        noFulfillment: 'Продавец пока не настроил доставку или самовывоз', choose: 'Выберите',
+        name: 'Имя', phone: 'Телефон', address: 'Адрес', comment: 'Комментарий', optional: 'необязательно',
+        fulfillment: 'Получение', pickup: 'Самовывоз', delivery: 'Доставка', zone: 'Адрес в указанной зоне:',
+        quote: 'Стоимость доставки уточнит продавец', free: 'Бесплатно', subtotal: 'Товары',
+        fee: 'Стоимость доставки', total: 'Итого', payment: 'Оплата', cash: 'При получении',
+        transfer: 'Ручной банковский перевод', submit: 'Подтвердить заказ', submitting: 'Отправляем…',
+        invalid: 'Проверьте имя, номер телефона и адрес', failed: 'Не удалось подтвердить заказ. Проверьте историю и повторите ту же попытку.',
+        conflict: 'Заказ по этой попытке уже оформлен. Проверьте историю заказов.',
+        changed: 'Наличие или условия оформления изменились. Обновите данные и проверьте корзину.',
+    },
+    uz: {
+        title: 'Buyurtma berish', accepted: 'Buyurtma qabul qilindi', history: 'Buyurtmalarim', back: 'Savatga qaytish',
+        loading: 'Savat tekshirilmoqda…', loadError: 'Mahsulotlar yoki yetkazish shartlarini tekshirib bo‘lmadi',
+        retry: 'Qayta urinish', unavailable: 'Savatdagi mahsulotlar qoldig‘i va miqdorini tekshiring',
+        noFulfillment: 'Sotuvchi yetkazish yoki olib ketishni hali sozlamagan', choose: 'Tanlang',
+        name: 'Ism', phone: 'Telefon', address: 'Manzil', comment: 'Izoh', optional: 'ixtiyoriy',
+        fulfillment: 'Olish usuli', pickup: 'Olib ketish', delivery: 'Yetkazish', zone: 'Manzil ko‘rsatilgan hududda:',
+        quote: 'Yetkazish narxini sotuvchi tasdiqlaydi', free: 'Bepul', subtotal: 'Mahsulotlar',
+        fee: 'Yetkazish narxi', total: 'Jami', payment: 'To‘lov', cash: 'Olganda to‘lash',
+        transfer: 'Bank orqali qo‘lda o‘tkazma', submit: 'Buyurtmani tasdiqlash', submitting: 'Yuborilmoqda…',
+        invalid: 'Ism, telefon raqami va manzilni tekshiring', failed: 'Buyurtmani tasdiqlab bo‘lmadi. Tarixni tekshirib, qayta urinib ko‘ring.',
+        conflict: 'Bu urinish bo‘yicha buyurtma berilgan. Buyurtmalar tarixini tekshiring.',
+        changed: 'Qoldiq yoki buyurtma shartlari o‘zgardi. Ma’lumotlarni yangilang va savatni tekshiring.',
+    },
+}
+
+export default function CheckoutPage() {
+    const { session } = useAuth()
+    const { language } = useLanguage()
+    const { lines, consume } = useCart()
+    const text = words[language]
+    const [state, setState] = useState<{ key: string; options: Options; products: Product[] }>()
+    const [loadError, setLoadError] = useState(false)
+    const [reload, setReload] = useState(0)
+    const [fulfillment, setFulfillment] = useState('')
+    const [payment, setPayment] = useState('cash')
+    const [placing, setPlacing] = useState(false)
+    const [issue, setIssue] = useState<'invalid' | 'failed' | 'changed' | 'conflict'>()
+    const [order, setOrder] = useState<ShopperOrder>()
+    const [attempt, setAttempt] = useState(readAttempt)
+    const busy = useRef(false)
+    const ids = Array.from(new Set(lines.map((line) => line.productId))).sort().join(',')
+    const ordered = Boolean(order)
+    const cart = lines.map(({ productId, variantId, quantity }) => [productId, variantId, quantity].join(':')).sort().join(',')
+    const existingAttempt = attempt?.cart === cart ? attempt : null
 
     useEffect(() => {
-        cartApi
-            .get()
-            .then((data) => setCart(data))
-            .catch((err) => {
-                if (err instanceof Error) {
-                    setError(err.message)
-                } else {
-                    setError('Ошибка загрузки корзины.')
-                }
-            })
-            .finally(() => setLoading(false))
-    }, [])
+        if (order && attempt && attempt.cart !== cart) rememberAttempt(null)
+    }, [order, attempt, cart])
+    const refreshKey = [ids, language, reload].join('|')
+    const refreshing = state?.key !== refreshKey
 
-    const handleCheckout = async () => {
-        if (!cart || !cart.items.length) return alert('Корзина пуста!')
-        if (!address) return alert('Введите адрес доставки!')
-
-        try {
-            await orderApi.checkout()
-            alert('Заказ оформлен!')
-            setCart(null) // Очищаем корзину после оформления
-        } catch (err) {
-            if (err instanceof Error) {
-                setError(err.message)
-            } else {
-                setError('Ошибка оформления заказа.')
+    useEffect(() => {
+        if (!ids || ordered) return
+        let active = true
+        setLoadError(false)
+        void Promise.resolve().then(async () => {
+            if (!active) return
+            try {
+                const [options, products] = await Promise.all([
+                    storefrontRequest<Options>('checkout/options/'),
+                    Promise.all(ids.split(',').map((id) => productApi.getById(Number(id), language))),
+                ])
+                if (active) setState({ key: refreshKey, options, products })
+            } catch {
+                if (active) setLoadError(true)
             }
+        })
+        return () => { active = false }
+    }, [ids, language, refreshKey, ordered])
+
+    const entries = lines.map((line) => {
+        const product = state?.products.find((item) => item.id === line.productId)
+        const variant = product?.variants.find((item) => item.id === line.variantId)
+        return { line, product, variant }
+    })
+    const ready = entries.every(({ line, variant }) => variant && variant.stock_qty >= line.quantity)
+    const subtotal = entries.reduce((sum, { line, variant }) =>
+        variant ? sum + priceToMinor(variant.price) * BigInt(line.quantity) : sum, BigInt(0))
+    const offer = fulfillment === 'delivery' ? state?.options.delivery : undefined
+    const confirmedFee = fulfillment === 'pickup' ? '0.00' : offer?.fee
+    const canSubmit = !refreshing && !loadError && issue !== 'changed' && issue !== 'conflict'
+        && (ready || existingAttempt) && Boolean(fulfillment === 'pickup' ? state?.options.pickup : offer)
+        && Boolean(state?.options.payments.find((value) => value === payment))
+
+    const submit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault()
+        if (!canSubmit || !session || busy.current) return
+        const data = new FormData(event.currentTarget)
+        const payload = {
+            customer_name: String(data.get('name') ?? '').trim(),
+            phone: String(data.get('phone') ?? '').trim(),
+            address: String(data.get('address') ?? '').trim(),
+            comment: String(data.get('comment') ?? '').trim(),
+            delivery_zone: data.has('zone') ? offer?.zone ?? '' : '',
+            payment_method: payment, fulfillment,
+            items: lines.map((line) => ({ variant_id: line.variantId, quantity: line.quantity })),
+        }
+        busy.current = true
+        setPlacing(true)
+        setIssue(undefined)
+        try {
+            const request = existingAttempt ?? {
+                cart,
+                key: Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                    (byte) => byte.toString(16).padStart(2, '0')).join(''),
+                language,
+            }
+            setAttempt(request)
+            rememberAttempt(request)
+            const unit = BigInt(100)
+            const result = await storefrontRequest<ShopperOrder>('orders/', {
+                csrf: session.csrf, idempotencyKey: request.key,
+                body: {
+                    ...payload, language: request.language,
+                    expected_subtotal: (subtotal / unit).toString() + '.' + (subtotal % unit).toString().padStart(2, '0'),
+                    expected_delivery_fee: confirmedFee ?? null,
+                },
+            })
+            setOrder(result)
+            consume(lines)
+        } catch (error) {
+            setIssue(error instanceof StorefrontError && error.status === 400 ? 'invalid'
+                : error instanceof StorefrontError && error.code === 'idempotency_conflict' ? 'conflict'
+                    : error instanceof StorefrontError && error.status === 409 ? 'changed' : 'failed')
+        } finally {
+            busy.current = false
+            setPlacing(false)
         }
     }
 
-    if (loading) return <p>Загрузка...</p>
-    if (error) return <p style={{ color: 'red' }}>{error}</p>
-    if (!cart?.items?.length) return <p>Корзина пуста. Добавьте товары для оформления заказа.</p>
-
     return (
-        <div>
-            <h1>Оформление заказа</h1>
-            {cart.items.map((item) => (
-                <div key={item.product.id} className="cart-item">
-                    <img src={item.product.image || 'default.jpg'} alt={item.product.name} />
-                    <h2>{item.product.name}</h2>
-                    <p>Количество: {item.quantity}</p>
-                    <p>Цена: {item.product.price} ₽</p>
+        <main className="cart-page">
+            <h1>{order ? text.accepted : text.title}</h1>
+            <p><Link to="/cart">{text.back}</Link> · <Link to="/orders">{text.history}</Link></p>
+            {order ? <OrderSummary order={order} language={language} /> : !lines.length ? (
+                <p>{text.unavailable}</p>
+            ) : loadError && !state ? (
+                <div className="cart-page__panel">
+                    <p role="alert">{text.loadError}</p>
+                    <button type="button" onClick={() => setReload((value) => value + 1)}>{text.retry}</button>
                 </div>
-            ))}
-            <div>
-                <h2>Данные доставки</h2>
-                <input
-                    type="text"
-                    placeholder="Введите адрес"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                />
-                <h2>Способ оплаты</h2>
-                <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                    <option value="card">Карта</option>
-                    <option value="cash">Наличные</option>
-                </select>
-                <button onClick={handleCheckout}>Подтвердить заказ</button>
-            </div>
-        </div>
+            ) : !state ? <p role="status">{text.loading}</p> : (
+                <form className="cart-page__panel checkout-form" onSubmit={submit}>
+                    {loadError ? <div>
+                        <p role="alert">{text.loadError}</p>
+                        <button type="button" onClick={() => setReload((value) => value + 1)}>{text.retry}</button>
+                    </div> : refreshing && <p role="status">{text.loading}</p>}
+                    <ul>
+                        {entries.map(({ line, product, variant }) => <li key={line.variantId}>
+                            {product?.name ?? '#' + line.productId}
+                            {variant ? [variant.color, variant.size].filter(Boolean).map((value) => ' · ' + value).join('') : ''}
+                            {' × '}{line.quantity}
+                            {variant ? ': ' + formatProductPrice(variant.price, language) : ''}
+                        </li>)}
+                    </ul>
+                    <p>{text.subtotal}: {ready ? formatMinorPrice(subtotal, language) : '—'}</p>
+                    {!ready && <p role="alert">{text.unavailable}</p>}
+                    {!state.options.pickup && !state.options.delivery && <p>{text.noFulfillment}</p>}
+                    <fieldset disabled={placing}>
+                        <label>{text.name}<input required name="name" autoComplete="name" maxLength={150} defaultValue={session?.user?.name} /></label>
+                        <label>{text.phone}<input required name="phone" type="tel" autoComplete="tel" maxLength={32} /></label>
+                        <label>{text.fulfillment}<select required value={fulfillment} onChange={(event) => setFulfillment(event.target.value)}>
+                            <option value="">{text.choose}</option>
+                            {state.options.pickup && <option value="pickup">{text.pickup}</option>}
+                            {state.options.delivery && <option value="delivery">{text.delivery}</option>}
+                        </select></label>
+                        {fulfillment === 'pickup' && <p>{state.options.pickup}</p>}
+                        {offer && (
+                            <>
+                                <label>{text.address}<input required name="address" autoComplete="street-address" maxLength={500} /></label>
+                                {offer.fee !== null && <label className="checkout-form__check">
+                                    <input key={offer.zone} required name="zone" type="checkbox" /> {text.zone} {offer.zone}
+                                </label>}
+                                {offer.fee === null && offer.zone && <p>{offer.zone}</p>}
+                                <p>{text.fee}: {offer.fee === null ? text.quote
+                                    : priceToMinor(offer.fee) === BigInt(0) ? text.free : formatProductPrice(offer.fee, language)}</p>
+                            </>
+                        )}
+                        {ready && confirmedFee != null && <p>{text.total}: {formatMinorPrice(subtotal + priceToMinor(confirmedFee), language)}</p>}
+                        <label>{text.payment}<select value={payment} onChange={(event) => setPayment(event.target.value)}>
+                            {state.options.payments.map((method) => <option value={method} key={method}>{text[method]}</option>)}
+                        </select></label>
+                        <label>{text.comment} ({text.optional})<textarea name="comment" maxLength={500} /></label>
+                    </fieldset>
+                    {issue && <p role="alert">{text[issue]}</p>}
+                    {issue === 'changed' && <button type="button" onClick={() => { setIssue(undefined); setReload((value) => value + 1) }}>{text.retry}</button>}
+                    <button type="submit" disabled={!canSubmit || placing}>{placing ? text.submitting : text.submit}</button>
+                </form>
+            )}
+        </main>
     )
 }
-
-export default CheckoutPage

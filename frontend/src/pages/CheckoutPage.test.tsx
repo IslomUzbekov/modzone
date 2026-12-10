@@ -1,0 +1,114 @@
+import '@testing-library/jest-dom'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import App from '../App'
+import { productApi } from '../api/productApi'
+import { storefrontRequest } from '../api/storefront'
+import { CartProvider } from '../contexts/CartContext'
+import { LanguageProvider } from '../contexts/LanguageContext'
+import { Product } from '../types/product'
+import { ShopperOrder } from '../types/shopperOrder'
+
+jest.mock('react-router-dom', () => {
+    const { TextEncoder, TextDecoder } = require('util')
+    Object.assign(globalThis, { TextEncoder, TextDecoder })
+    return jest.requireActual('react-router')
+}, { virtual: true })
+jest.mock('axios', () => ({ isAxiosError: jest.fn() }))
+jest.mock('../api/categoryApi', () => ({ categoryApi: {} }))
+jest.mock('../api/productApi', () => ({ productApi: { getById: jest.fn(), getAll: jest.fn() } }))
+jest.mock('../api/storefront', () => ({ storefrontRequest: jest.fn(), StorefrontError: Error }))
+
+const request = storefrontRequest as jest.MockedFunction<typeof storefrontRequest>
+const product: Product = {
+    id: 1, name: 'Рубашка', description: '', price: '12.35', image: null,
+    category: 1, stock: 3, currency: 'UZS', created_at: '', images: [],
+    variants: [{ id: 10, sku: 'A', size: 'S', color: 'White', color_key: 'white', price: '12.35', stock_qty: 3 }],
+}
+const order: ShopperOrder = {
+    number: 'MZ-123', status: 'created', payment_method: 'cash', payment_status: 'unpaid',
+    fee_status: 'pending', fulfillment: 'delivery', address: 'Fixture', delivery_terms: '',
+    pickup_details: '', transfer_instructions: '', subtotal: '24.70', delivery_fee: null, total: null,
+    items: [{ name: 'Рубашка', color: 'White', size: 'S', quantity: 2, price: '12.35', subtotal: '24.70' }],
+}
+const session = { user: { name: 'Buyer' }, csrf: 'fixture-csrf', oidc_available: true }
+const cartKey = 'modzone_cart_v1'
+const open = (path: string) => render(<MemoryRouter initialEntries={[path]}>
+    <CartProvider><LanguageProvider><App /></LanguageProvider></CartProvider>
+</MemoryRouter>)
+
+beforeEach(() => {
+    Object.defineProperty(globalThis, 'crypto', { value: require('crypto').webcrypto, configurable: true })
+    localStorage.clear()
+    sessionStorage.clear()
+    localStorage.setItem(cartKey, JSON.stringify([{ productId: 1, variantId: 10, quantity: 2 }]))
+    request.mockReset()
+    jest.mocked(productApi.getById).mockResolvedValue(product)
+    window.Telegram = undefined
+})
+
+test('logs in and retries checkout after reload with the same key and no client prices', async () => {
+    window.Telegram = { WebApp: { initData: 'fixture-raw-signed-data' } }
+    let posts = 0
+    request.mockImplementation(async (path) => {
+        if (path === 'auth/session/') return { ...session, user: null }
+        if (path === 'auth/telegram/') return session
+        if (path === 'checkout/options/') return { pickup: null, delivery: { fee: null, zone: '' }, payments: ['cash'] }
+        if (path === 'orders/' && ++posts === 1) throw new Error('network')
+        return order
+    })
+    const first = open('/checkout')
+    expect(await screen.findByLabelText('Телефон')).toBeInTheDocument()
+    expect(request).toHaveBeenCalledWith('auth/telegram/', {
+        csrf: 'fixture-csrf', body: { init_data: 'fixture-raw-signed-data' },
+    })
+    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+998901234567' } })
+    fireEvent.change(screen.getByLabelText('Получение'), { target: { value: 'delivery' } })
+    fireEvent.change(screen.getByLabelText('Адрес'), { target: { value: 'Fixture' } })
+    expect(screen.getByText(/Стоимость доставки уточнит продавец/)).toBeInTheDocument()
+    const submit = screen.getByRole('button', { name: 'Подтвердить заказ' })
+    fireEvent.click(submit)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось подтвердить заказ')
+    expect(JSON.parse(localStorage.getItem(cartKey) ?? '[]')).toHaveLength(1)
+    first.unmount()
+    expect(sessionStorage.getItem('modzone_checkout_attempt')).not.toContain('+998901234567')
+    jest.mocked(productApi.getById).mockResolvedValue({
+        ...product, variants: [{ ...product.variants[0], stock_qty: 0 }],
+    })
+    open('/checkout')
+    fireEvent.change(await screen.findByLabelText('Телефон'), { target: { value: '+998901234567' } })
+    fireEvent.change(screen.getByLabelText('Получение'), { target: { value: 'delivery' } })
+    fireEvent.change(screen.getByLabelText('Адрес'), { target: { value: 'Fixture' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить заказ' }))
+    expect(await screen.findByRole('heading', { name: 'Заказ принят' })).toBeInTheDocument()
+    expect(screen.getByText('Оплата при получении')).toBeInTheDocument()
+    expect(screen.queryByText(/^Итого:/)).not.toBeInTheDocument()
+    const calls = request.mock.calls.filter(([path]) => path === 'orders/')
+    expect(calls).toHaveLength(2)
+    expect(calls[0][1]?.idempotencyKey).toMatch(/^[a-f0-9]{32}$/)
+    expect(calls[0][1]).toEqual(calls[1][1])
+    expect(calls[0][1]?.body).not.toHaveProperty('price')
+    expect(calls[0][1]?.body).toHaveProperty('expected_subtotal', '24.70')
+    expect(calls[0][1]?.body).toHaveProperty('expected_delivery_fee', null)
+    expect(calls[0][1]?.body).toHaveProperty('items', [{ variant_id: 10, quantity: 2 }])
+    await waitFor(() => expect(localStorage.getItem(cartKey)).toBe('[]'))
+})
+
+test('saves opt-in preferences separately and keeps unavailable delivery permission visible', async () => {
+    const prefs = {
+        notify_confirmation: false, notify_status: false, notify_delivery: false, notify_marketing: false,
+        notification_language: 'uz', can_message: false,
+    }
+    request.mockImplementation(async (path, options) => path === 'auth/session/' ? session : options?.body ?? prefs)
+    localStorage.setItem('modzone_language', 'uz')
+    open('/notifications')
+    const confirm = await screen.findByRole('checkbox', { name: 'Buyurtma tasdig‘i' })
+    fireEvent.click(confirm)
+    expect(screen.getByRole('checkbox', { name: 'Reklama xabarlari' })).not.toBeChecked()
+    expect(screen.getByText(/Telegram orqali yozish ruxsati yo‘q/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    expect(await screen.findByText('Saqlandi')).toBeInTheDocument()
+    expect(request).toHaveBeenLastCalledWith('auth/preferences/', {
+        csrf: 'fixture-csrf', body: { ...prefs, notify_confirmation: true },
+    })
+})
