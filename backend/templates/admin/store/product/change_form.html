@@ -1,0 +1,41 @@
+{% extends "admin/change_form.html" %}
+
+{% block after_related_objects %}
+    {{ block.super }}
+    {# Shared by every variant row, including rows cloned by Django Admin. #}
+    <datalist id="modzone-color-presets">
+        <option value="White"></option>
+        <option value="Black"></option>
+        <option value="Gray"></option>
+        <option value="Red"></option>
+        <option value="Blue"></option>
+        <option value="Green"></option>
+        <option value="Beige"></option>
+        <option value="Brown"></option>
+        <option value="Pink"></option>
+        <option value="Yellow"></option>
+        <option value="Orange"></option>
+        <option value="Purple"></option>
+    </datalist>
+    <datalist id="modzone-size-presets">
+        <option value="XS"></option>
+        <option value="S"></option>
+        <option value="M"></option>
+        <option value="L"></option>
+        <option value="XL"></option>
+        <option value="XXL"></option>
+        <option value="3XL"></option>
+        <option value="35"></option>
+        <option value="36"></option>
+        <option value="37"></option>
+        <option value="38"></option>
+        <option value="39"></option>
+        <option value="40"></option>
+        <option value="41"></option>
+        <option value="42"></option>
+        <option value="43"></option>
+        <option value="44"></option>
+        <option value="45"></option>
+        <option value="46"></option>
+    </datalist>
+{% endblock %}

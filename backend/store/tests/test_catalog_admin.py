@@ -207,3 +207,43 @@ class CatalogAdminTests(TestCase):
                 name="Shoes",
             ).exists()
         )
+
+    def test_variant_presets_are_available_on_existing_and_dynamic_rows(self):
+        self.client.post("/admin/store/product/add/", self.payload())
+        product = Product.objects.get(name="Shoes")
+        response = self.client.get(f"/admin/store/product/{product.pk}/change/")
+        for field, list_id in (
+            ("color", "modzone-color-presets"),
+            ("size", "modzone-size-presets"),
+        ):
+            self.assertContains(response, f'id="{list_id}"', count=1)
+            formset = response.context["inline_admin_formsets"][0].formset
+            for form in (formset.forms[0], formset.empty_form):
+                self.assertEqual(form.fields[field].widget.attrs["list"], list_id)
+
+        self.assertContains(response, 'value="Blue"')
+        self.assertContains(response, 'value="38"')
+        for preset in ("White", "Purple", "XS", "3XL", "35", "46"):
+            self.assertContains(response, f'<option value="{preset}"></option>', html=True)
+
+    def test_custom_and_empty_sizes_and_custom_color_save_with_photo(self):
+        data = self.payload()
+        data.update({
+            "variants-0-color": "Sea Glass",
+            "variants-0-size": "One Size",
+            "variants-0-sku": "",
+            "images-0-color": "sea glass",
+            "variants-1-size": "",
+        })
+        response = self.client.post("/admin/store/product/add/", data)
+        self.assertEqual(response.status_code, 302)
+        product = Product.objects.get(name="Shoes")
+        variant, unsized = product.variants.order_by("pk")
+        self.assertEqual((variant.color, variant.size), ("Sea Glass", "One Size"))
+        self.assertTrue(variant.sku.startswith("MZ-"))
+        self.assertEqual(unsized.size, "")
+        self.assertTrue(product.images.filter(color="sea glass").exists())
+
+        response = self.client.get(f"/admin/store/product/{product.pk}/change/")
+        self.assertContains(response, 'value="Sea Glass"')
+        self.assertContains(response, 'value="One Size"')

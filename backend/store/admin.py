@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib import admin
+from django.contrib.admin.widgets import AdminTextInputWidget
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
 from django.utils.translation import get_language
@@ -63,6 +64,10 @@ class ProductVariantForm(forms.ModelForm):
     class Meta:
         model = ProductVariant
         fields = "__all__"
+        widgets = {
+            "color": AdminTextInputWidget(attrs={"list": "modzone-color-presets"}),
+            "size": AdminTextInputWidget(attrs={"list": "modzone-size-presets"}),
+        }
 
     def clean_sku(self):
         sku = (self.cleaned_data.get("sku") or "").strip().upper()
@@ -198,6 +203,7 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
+    change_form_template = "admin/store/product/change_form.html"
     form = ProductContentForm
     list_display = ("display_name", "category", "is_published")
     list_filter = ("is_published", "category")
