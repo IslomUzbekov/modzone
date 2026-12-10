@@ -1,6 +1,6 @@
 // src/api/productApi.ts
-import { Product } from '../types/product' // ✅ Импортируем типы
-import axiosClient from './axios' // ✅ Импортируем API-клиент
+import { Product } from '../types/product'; // ✅ Импортируем типы
+import axiosClient from './axios'; // ✅ Импортируем API-клиент
 
 interface PaginatedResponse<T> {
     count: number
@@ -10,17 +10,24 @@ interface PaginatedResponse<T> {
 }
 
 export const productApi = {
-    async getAll(): Promise<Product[]> {
+
+    async getAll(language: 'ru' | 'uz' = 'ru'): Promise<Product[]> {
         try {
-            const response = await axiosClient.get<PaginatedResponse<Product>>('products/')
+            const response = await axiosClient.get<PaginatedResponse<Product>>(
+                'products/',
+                { params: { lang: language } }
+            )
+
             return response.data.results
         } catch (error) {
             if (error instanceof Error) {
                 throw new Error(error.message)
             }
+
             throw new Error('Ошибка загрузки товаров.')
         }
     },
+
 
     async getById(id: number): Promise<Product> {
         try {

@@ -3,6 +3,7 @@ import { Product } from '../types/product'
 
 interface ProductListProps {
     products: Product[]
+    language: 'ru' | 'uz'
 }
 
 const getImageUrl = (url: string | null): string | undefined => {
@@ -17,22 +18,31 @@ const getImageUrl = (url: string | null): string | undefined => {
     return url
 }
 
-const ProductList = ({ products }: ProductListProps) => (
+const ProductList = ({ products, language }: ProductListProps) => (
     <div className="product-list">
         {products.map((product) => (
             <div key={product.id} className="product-item">
                 {product.image ? (
                     <img
                         src={getImageUrl(product.image)}
-                        alt={product.name || 'Товар'}
+                        alt={product.name || (language === 'ru' ? 'Товар' : 'Mahsulot')}
                     />
                 ) : (
-                    <div>Изображение не доступно</div>
+                    <div>
+                        {language === 'ru'
+                            ? 'Изображение недоступно'
+                            : 'Rasm mavjud emas'}
+                    </div>
                 )}
                 <h2>{product.name}</h2>
                 <p>{product.description}</p>
-                <p>{Number(product.price).toLocaleString('ru-RU')} so‘m</p>
-                <button>Добавить в корзину</button>
+                <p>
+                    {Number(product.price).toLocaleString('ru-RU')}{' '}
+                    {language === 'ru' ? 'сум' : 'so‘m'}
+                </p>
+                <button type="button" disabled>
+                    {language === 'ru' ? 'Добавить в корзину' : 'Savatga qo‘shish'}
+                </button>
             </div>
         ))}
     </div>

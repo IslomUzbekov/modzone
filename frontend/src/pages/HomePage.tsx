@@ -1,44 +1,123 @@
 // src/pages/HomePage.tsx
 // Главная страница
 
+
 import { useEffect, useState } from 'react'
 import { productApi } from '../api/productApi'
 import PageTitle from '../components/common/PageTitle'
 import ProductList from '../components/ProductList'
 import { Product } from '../types/product'
 
+type Language = 'ru' | 'uz'
+
+const getSavedLanguage = (): Language => {
+    try {
+        return localStorage.getItem('modzone_language') === 'uz'
+            ? 'uz'
+            : 'ru'
+    } catch {
+        return 'ru'
+    }
+}
+
 const HomePage = () => {
+    const [language, setLanguage] = useState<Language>(getSavedLanguage)
     const [products, setProducts] = useState<Product[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
 
-    const fetchProducts = async () => {
+    useEffect(() => {
         try {
-            setLoading(true)
-            const data = await productApi.getAll()
-            setProducts(data)
-        } catch (err) {
-            if (err instanceof Error) {
-                setError(err.message)
-            } else {
-                setError('Ошибка загрузки данных.')
-            }
-        } finally {
-            setLoading(false)
+            localStorage.setItem('modzone_language', language)
+        } catch {
+            // Storage may be unavailable in some browsers.
         }
-    }
+
+        document.documentElement.lang = language
+    }, [language])
 
     useEffect(() => {
-        fetchProducts()
-    }, [])
+        let active = true
 
-    if (loading) return <p>Загрузка...</p>
-    if (error) return <p style={{ color: 'red' }}>{error}</p>
+        setLoading(true)
+        setError(null)
+
+        productApi.getAll(language)
+            .then((data) => {
+                if (active) {
+                    setProducts(data)
+                }
+            })
+            .catch((err) => {
+                if (active) {
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : 'Ошибка загрузки данных.'
+                    )
+                }
+            })
+            .finally(() => {
+                if (active) {
+                    setLoading(false)
+                }
+            })
+
+        return () => {
+            active = false
+        }
+    }, [language])
+
+    const texts = language === 'ru'
+        ? {
+            title: 'Каталог товаров',
+            loading: 'Загрузка...',
+            empty: 'Нет доступных товаров',
+        }
+        : {
+            title: 'Mahsulotlar katalogi',
+            loading: 'Yuklanmoqda...',
+            empty: 'Hozircha mahsulotlar yo‘q',
+        }
 
     return (
         <div>
-            <PageTitle title="Каталог товаров" />
-            {products.length ? <ProductList products={products} /> : <p>Нет доступных товаров</p>}
+            <div style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '8px',
+                marginBottom: '16px',
+            }}>
+                <button
+                    type="button"
+                    onClick={() => setLanguage('ru')}
+                    aria-pressed={language === 'ru'}
+                    disabled={language === 'ru'}
+                >
+                    RU
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => setLanguage('uz')}
+                    aria-pressed={language === 'uz'}
+                    disabled={language === 'uz'}
+                >
+                    UZ
+                </button>
+            </div>
+
+            <PageTitle title={texts.title} />
+
+            {loading ? (
+                <p>{texts.loading}</p>
+            ) : error ? (
+                <p style={{ color: 'red' }}>{error}</p>
+            ) : products.length ? (
+                <ProductList products={products} language={language} />
+            ) : (
+                <p>{texts.empty}</p>
+            )}
         </div>
     )
 }
