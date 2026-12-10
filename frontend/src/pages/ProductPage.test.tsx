@@ -141,3 +141,23 @@ test('disables variant selection when all stock is zero', async () => {
     expect(button('S')).toBeDisabled()
     expect(screen.queryByText(/Остаток:/)).not.toBeInTheDocument()
 })
+
+test('shows standard and custom swatches with selected and disabled states', async () => {
+    getById.mockResolvedValueOnce({
+        ...product,
+        variants: [
+            ...product.variants.slice(0, 2).map((item) => ({ ...item, color_key: ' WHITE ' })),
+            { ...product.variants[2], color: 'Sea Glass', color_key: 'sea glass' },
+            { ...product.variants[3], stock_qty: 0 },
+        ],
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Футболка' })
+    expect(button('White').querySelector('.product-details__swatch')).toHaveStyle({ backgroundColor: '#ffffff' })
+    expect(button('White')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('Black')).toBeDisabled()
+    expect(button('Sea Glass').querySelector('.product-details__swatch')).toHaveTextContent('?')
+    fireEvent.click(button('Sea Glass'))
+    expect(button('Sea Glass')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('White')).toHaveAttribute('aria-pressed', 'false')
+})
