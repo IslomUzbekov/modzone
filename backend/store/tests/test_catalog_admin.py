@@ -212,19 +212,39 @@ class CatalogAdminTests(TestCase):
         self.client.post("/admin/store/product/add/", self.payload())
         product = Product.objects.get(name="Shoes")
         response = self.client.get(f"/admin/store/product/{product.pk}/change/")
-        for field, list_id in (
-            ("color", "modzone-color-presets"),
-            ("size", "modzone-size-presets"),
+        self.assertContains(response, "store/admin/product_variant_presets.js")
+        self.assertNotContains(response, "<datalist")
+        formset = response.context["inline_admin_formsets"][0].formset
+        for field, list_id, presets in (
+            (
+                "color",
+                "modzone-color-presets",
+                ("White", "Black", "Gray", "Red", "Blue", "Green", "Beige",
+                 "Brown", "Pink", "Yellow", "Orange", "Purple"),
+            ),
+            (
+                "size",
+                "modzone-size-presets",
+                ("XS", "S", "M", "L", "XL", "XXL", "3XL",
+                 *(str(size) for size in range(35, 47))),
+            ),
         ):
-            self.assertContains(response, f'id="{list_id}"', count=1)
-            formset = response.context["inline_admin_formsets"][0].formset
             for form in (formset.forms[0], formset.empty_form):
-                self.assertEqual(form.fields[field].widget.attrs["list"], list_id)
+                attrs = form.fields[field].widget.attrs
+                self.assertEqual(attrs["data-preset-picker"], list_id)
+                self.assertNotIn("list", attrs)
+                self.assertEqual(form.fields[field].widget.input_type, "text")
 
-        self.assertContains(response, 'value="Blue"')
-        self.assertContains(response, 'value="38"')
-        for preset in ("White", "Purple", "XS", "3XL", "35", "46"):
-            self.assertContains(response, f'<option value="{preset}"></option>', html=True)
+            self.assertContains(response, f'<template id="{list_id}">', count=1)
+            picker = response.content.decode().split(f'<template id="{list_id}">', 1)[1]
+            picker = picker.split("</template>", 1)[0]
+            self.assertIn("<select>", picker)
+            self.assertNotIn("name=", picker)
+            for preset in presets:
+                self.assertIn(f'<option value="{preset}">{preset}</option>', picker)
+
+        self.assertEqual(formset.forms[0]["color"].value(), "Blue")
+        self.assertEqual(formset.forms[0]["size"].value(), "38")
 
     def test_custom_and_empty_sizes_and_custom_color_save_with_photo(self):
         data = self.payload()

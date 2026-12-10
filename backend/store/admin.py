@@ -65,8 +65,8 @@ class ProductVariantForm(forms.ModelForm):
         model = ProductVariant
         fields = "__all__"
         widgets = {
-            "color": AdminTextInputWidget(attrs={"list": "modzone-color-presets"}),
-            "size": AdminTextInputWidget(attrs={"list": "modzone-size-presets"}),
+            "color": AdminTextInputWidget(attrs={"data-preset-picker": "modzone-color-presets"}),
+            "size": AdminTextInputWidget(attrs={"data-preset-picker": "modzone-size-presets"}),
         }
 
     def clean_sku(self):
@@ -238,4 +238,7 @@ class ProductAdmin(admin.ModelAdmin):
         return obj.get_localized_name(get_language())
 
     class Media:
-        js = ("store/admin/product_color_choices.js",)
+        js = (
+            "store/admin/product_color_choices.js",
+            "store/admin/product_variant_presets.js",
+        )

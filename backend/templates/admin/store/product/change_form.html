@@ -1,41 +1,48 @@
 {% extends "admin/change_form.html" %}
+{% load i18n %}
 
 {% block after_related_objects %}
     {{ block.super }}
     {# Shared by every variant row, including rows cloned by Django Admin. #}
-    <datalist id="modzone-color-presets">
-        <option value="White"></option>
-        <option value="Black"></option>
-        <option value="Gray"></option>
-        <option value="Red"></option>
-        <option value="Blue"></option>
-        <option value="Green"></option>
-        <option value="Beige"></option>
-        <option value="Brown"></option>
-        <option value="Pink"></option>
-        <option value="Yellow"></option>
-        <option value="Orange"></option>
-        <option value="Purple"></option>
-    </datalist>
-    <datalist id="modzone-size-presets">
-        <option value="XS"></option>
-        <option value="S"></option>
-        <option value="M"></option>
-        <option value="L"></option>
-        <option value="XL"></option>
-        <option value="XXL"></option>
-        <option value="3XL"></option>
-        <option value="35"></option>
-        <option value="36"></option>
-        <option value="37"></option>
-        <option value="38"></option>
-        <option value="39"></option>
-        <option value="40"></option>
-        <option value="41"></option>
-        <option value="42"></option>
-        <option value="43"></option>
-        <option value="44"></option>
-        <option value="45"></option>
-        <option value="46"></option>
-    </datalist>
+    <template id="modzone-color-presets">
+        <select>
+            <option value="">{% translate "Select" %}</option>
+            <option value="White">White</option>
+            <option value="Black">Black</option>
+            <option value="Gray">Gray</option>
+            <option value="Red">Red</option>
+            <option value="Blue">Blue</option>
+            <option value="Green">Green</option>
+            <option value="Beige">Beige</option>
+            <option value="Brown">Brown</option>
+            <option value="Pink">Pink</option>
+            <option value="Yellow">Yellow</option>
+            <option value="Orange">Orange</option>
+            <option value="Purple">Purple</option>
+        </select>
+    </template>
+    <template id="modzone-size-presets">
+        <select>
+            <option value="">{% translate "Select" %}</option>
+            <option value="XS">XS</option>
+            <option value="S">S</option>
+            <option value="M">M</option>
+            <option value="L">L</option>
+            <option value="XL">XL</option>
+            <option value="XXL">XXL</option>
+            <option value="3XL">3XL</option>
+            <option value="35">35</option>
+            <option value="36">36</option>
+            <option value="37">37</option>
+            <option value="38">38</option>
+            <option value="39">39</option>
+            <option value="40">40</option>
+            <option value="41">41</option>
+            <option value="42">42</option>
+            <option value="43">43</option>
+            <option value="44">44</option>
+            <option value="45">45</option>
+            <option value="46">46</option>
+        </select>
+    </template>
 {% endblock %}
