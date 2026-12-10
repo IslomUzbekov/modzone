@@ -7,34 +7,15 @@ import { productApi } from '../api/productApi'
 import PageTitle from '../components/common/PageTitle'
 import ProductList from '../components/ProductList'
 import { Product } from '../types/product'
+import { useLanguage } from '../contexts/LanguageContext'
 
-type Language = 'ru' | 'uz'
 
-const getSavedLanguage = (): Language => {
-    try {
-        return localStorage.getItem('modzone_language') === 'uz'
-            ? 'uz'
-            : 'ru'
-    } catch {
-        return 'ru'
-    }
-}
 
 const HomePage = () => {
-    const [language, setLanguage] = useState<Language>(getSavedLanguage)
     const [products, setProducts] = useState<Product[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
-
-    useEffect(() => {
-        try {
-            localStorage.setItem('modzone_language', language)
-        } catch {
-            // Storage may be unavailable in some browsers.
-        }
-
-        document.documentElement.lang = language
-    }, [language])
+    const { language } = useLanguage()
 
     useEffect(() => {
         let active = true
@@ -82,31 +63,6 @@ const HomePage = () => {
 
     return (
         <div>
-            <div style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '8px',
-                marginBottom: '16px',
-            }}>
-                <button
-                    type="button"
-                    onClick={() => setLanguage('ru')}
-                    aria-pressed={language === 'ru'}
-                    disabled={language === 'ru'}
-                >
-                    RU
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => setLanguage('uz')}
-                    aria-pressed={language === 'uz'}
-                    disabled={language === 'uz'}
-                >
-                    UZ
-                </button>
-            </div>
-
             <PageTitle title={texts.title} />
 
             {loading ? (

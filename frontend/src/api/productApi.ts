@@ -28,28 +28,25 @@ export const productApi = {
         }
     },
 
-
-    async getById(id: number): Promise<Product> {
-        try {
-            const response = await axiosClient.get<Product>(`products/${id}/`)
-            return response.data
-        } catch (error) {
-            if (error instanceof Error) {
-                throw new Error(error.message)
-            }
-            throw new Error('Ошибка загрузки товара.')
-        }
+    async getById(
+        id: number,
+        language: 'ru' | 'uz' = 'ru'
+    ): Promise<Product> {
+        const response = await axiosClient.get<Product>(
+            `products/${id}/`,
+            { params: { lang: language } }
+        )
+        return response.data
     },
 
-    async getByCategory(categoryId: number): Promise<Product[]> {
-        try {
-            const response = await axiosClient.get<Product[]>(`products/category/${categoryId}/`)
-            return response.data
-        } catch (error) {
-            if (error instanceof Error) {
-                throw new Error(error.message)
-            }
-            throw new Error('Ошибка загрузки товаров по категории.')
-        }
+    async getByCategory(
+        categoryId: number,
+        language: 'ru' | 'uz' = 'ru'
+    ): Promise<Product[]> {
+        const response = await axiosClient.get<PaginatedResponse<Product>>(
+            'products/',
+            { params: { category: categoryId, lang: language } }
+        )
+        return response.data.results
     },
 }

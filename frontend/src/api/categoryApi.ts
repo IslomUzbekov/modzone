@@ -1,33 +1,34 @@
 // src/api/categoryApi.ts
+
 import { Category } from '../types/category'
 import axiosClient from './axios'
 
+type Language = 'ru' | 'uz'
+
+interface PaginatedResponse<T> {
+    count: number
+    next: string | null
+    previous: string | null
+    results: T[]
+}
+
 export const categoryApi = {
-    async getAll(): Promise<Category[]> {
-        try {
-            const response = await axiosClient.get<Category[]>('categories/')
-            return response.data
-        } catch (error) {
-            if (error instanceof Error) {
-                throw new Error(error.message)
-            }
-            throw new Error('Ошибка загрузки категорий.')
-        }
+    async getAll(language: Language = 'ru'): Promise<Category[]> {
+        const response = await axiosClient.get<PaginatedResponse<Category>>(
+            'categories/',
+            { params: { lang: language } }
+        )
+        return response.data.results
     },
 
-    async getById(id: number): Promise<Category> {
-        const cachedCategory = localStorage.getItem(`category_${id}`)
-        if (cachedCategory) return JSON.parse(cachedCategory)
-
-        try {
-            const response = await axiosClient.get<Category>(`categories/${id}/`)
-            localStorage.setItem(`category_${id}`, JSON.stringify(response.data))
-            return response.data
-        } catch (error) {
-            if (error instanceof Error) {
-                throw new Error(error.message)
-            }
-            throw new Error('Ошибка загрузки категории.')
-        }
+    async getById(
+        id: number,
+        language: Language = 'ru'
+    ): Promise<Category> {
+        const response = await axiosClient.get<Category>(
+            `categories/${id}/`,
+            { params: { lang: language } }
+        )
+        return response.data
     },
 }

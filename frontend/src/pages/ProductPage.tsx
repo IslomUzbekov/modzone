@@ -1,65 +1,79 @@
 // src/pages/ProductPage.tsx
 // Cтраница продукта
 
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { productApi } from "../api/productApi";
-import { cartApi } from "../api/cartApi";
-import PageTitle from "../components/common/PageTitle";
-import { Product } from "../types/product";
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+
+import { productApi } from '../api/productApi'
+import PageTitle from '../components/common/PageTitle'
+import ProductList from '../components/ProductList'
+import { useLanguage } from '../contexts/LanguageContext'
+import { Product } from '../types/product'
 
 const ProductPage = () => {
-    const { id } = useParams<{ id: string }>();
-    const [product, setProduct] = useState<Product | null>(null);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string>("");
+    const { id } = useParams<{ id: string }>()
+    const { language } = useLanguage()
+
+    const [product, setProduct] = useState<Product | null>(null)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
-        if (!id) return;
+        let active = true
 
-        productApi.getById(Number(id))
-            .then((data) => setProduct(data))
-            .catch((err) => {
-                if (err instanceof Error) {
-                    setError(err.message);
-                } else {
-                    setError("Ошибка загрузки товара.");
+        setLoading(true)
+        setError(null)
+
+        const productId = Number(id)
+
+        if (!id || !Number.isSafeInteger(productId) || productId <= 0) {
+            setError(language === 'ru'
+                ? 'Неверный номер товара'
+                : 'Mahsulot raqami noto‘g‘ri')
+            setLoading(false)
+            return
+        }
+
+        productApi.getById(productId, language)
+            .then((data) => {
+                if (active) setProduct(data)
+            })
+            .catch(() => {
+                if (active) {
+                    setError(language === 'ru'
+                        ? 'Не удалось загрузить товар'
+                        : 'Mahsulotni yuklab bo‘lmadi')
                 }
             })
-            .finally(() => setLoading(false));
-    }, [id]);
+            .finally(() => {
+                if (active) setLoading(false)
+            })
 
-    const handleAddToCart = async () => {
-        if (!product) return;
-        try {
-            await cartApi.add(product.id);
-            alert("Товар добавлен в корзину!");
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Ошибка добавления товара.");
+        return () => {
+            active = false
         }
-    };
+    }, [id, language])
 
-    if (loading) return <div>Загрузка...</div>;
-    if (error) return <div style={{ color: "red" }}>{error}</div>;
-    if (!product) return (
-        <div style={{ textAlign: "center", marginTop: "50px" }}>
-            <h2>Товар не найден</h2>
-            <p>Пожалуйста, попробуйте позже или выберите другой товар.</p>
-        </div>
-    );
+    if (loading) {
+        return <p>{language === 'ru' ? 'Загрузка...' : 'Yuklanmoqda...'}</p>
+    }
+
+    if (error) return <p role="alert">{error}</p>
+
+    if (!product) {
+        return <p>{language === 'ru'
+            ? 'Товар не найден'
+            : 'Mahsulot topilmadi'}</p>
+    }
 
     return (
         <div>
-            <PageTitle title={product.name} />
-            <div>
-                <img src={product.image ?? "/placeholder.jpg"} alt={product.name} />
-                <h2>{product.name}</h2>
-                <p>{product.description}</p>
-                <p>Цена: {product.price} ₽</p>
-                <button onClick={handleAddToCart}>Добавить в корзину</button>
-            </div>
+            <PageTitle title={
+                language === 'ru' ? 'Информация о товаре' : 'Mahsulot haqida'
+            } />
+            <ProductList products={[product]} language={language} />
         </div>
-    );
-};
+    )
+}
 
-export default ProductPage;
+export default ProductPage
