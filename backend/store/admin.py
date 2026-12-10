@@ -10,6 +10,7 @@ from .models import (
     Product,
     ProductImage,
     ProductVariant,
+    generate_unique_sku,
     normalize_color,
 )
 
@@ -30,12 +31,15 @@ class VariantInlineFormSet(BaseInlineFormSet):
                 data.get("color", "").strip().casefold(),
             )
             sku = data.get("sku", "").strip().casefold()
-            if key in combinations or sku in skus:
+            if key in combinations or (sku and sku in skus):
                 raise ValidationError(
                     "SKU и сочетания размера/цвета должны быть уникальны."
                 )
             combinations.add(key)
-            skus.add(sku)
+
+            if sku:
+                skus.add(sku)
+
         if self.instance.pk:
             remaining_colors = {
                 normalize_color(form.cleaned_data.get("color", ""))
@@ -55,10 +59,26 @@ class VariantInlineFormSet(BaseInlineFormSet):
                 )
 
 
+class ProductVariantForm(forms.ModelForm):
+    class Meta:
+        model = ProductVariant
+        fields = "__all__"
+
+    def clean_sku(self):
+        sku = (self.cleaned_data.get("sku") or "").strip().upper()
+
+        if not sku:
+            self.instance._auto_generated_sku = True
+            return generate_unique_sku()
+
+        return sku
+
+
 class ProductVariantInline(admin.StackedInline):
     verbose_name = _("product variant")
     verbose_name_plural = _("Product variants")
     model = ProductVariant
+    form = ProductVariantForm
     formset = VariantInlineFormSet
     extra = 1
 
@@ -87,12 +107,37 @@ class ProductImageForm(forms.ModelForm):
 class ProductImageInlineFormSet(BaseInlineFormSet):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
         colors = {}
-        if self.instance.pk:
-            for value in self.instance.variants.values_list("color", flat=True):
+
+        if self.is_bound and "variants-TOTAL_FORMS" in self.data:
+            try:
+                total = int(self.data["variants-TOTAL_FORMS"])
+            except (ValueError, TypeError):
+                total = 0
+
+            for index in range(min(max(total, 0), 1000)):
+                prefix = f"variants-{index}"
+
+                if self.data.get(f"{prefix}-DELETE"):
+                    continue
+
+                value = self.data.get(f"{prefix}-color", "")
                 key = normalize_color(value)
+
                 if key:
                     colors.setdefault(key, " ".join(value.split()))
+
+        elif self.instance.pk:
+            for value in self.instance.variants.values_list(
+                "color",
+                flat=True,
+            ):
+                key = normalize_color(value)
+
+                if key:
+                    colors.setdefault(key, " ".join(value.split()))
+
         self.color_choices = sorted(colors.items())
 
     def get_form_kwargs(self, index):
@@ -176,7 +221,7 @@ class ProductAdmin(admin.ModelAdmin):
             _("Uzbek (UZ)"),
             {
                 "fields": ("name_uz", "description_uz"),
-                'classes': ('collapse',),
+                "classes": ("collapse",),
             },
         ),
     )
@@ -185,3 +230,6 @@ class ProductAdmin(admin.ModelAdmin):
     @admin.display(description=_("Name"), ordering="name")
     def display_name(self, obj):
         return obj.get_localized_name(get_language())
+
+    class Media:
+        js = ("store/admin/product_color_choices.js",)
