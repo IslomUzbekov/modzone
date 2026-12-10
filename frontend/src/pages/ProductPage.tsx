@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom'
 import { productApi } from '../api/productApi'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
+import { formatProductPrice, productImageUrl } from '../utils/productDisplay'
 import './ProductPage.css'
 
 const messages = {
@@ -12,26 +13,30 @@ const messages = {
         loading: 'Загрузка…', invalid: 'Неверный номер товара', missing: 'Товар не найден',
         error: 'Не удалось загрузить товар', retry: 'Повторить', noImage: 'Изображение недоступно',
         photo: 'Фото', color: 'Цвет', size: 'Размер', noColor: 'Без цвета', noSize: 'Без размера',
-        available: 'В наличии', unavailable: 'Нет в наличии', stock: 'Остаток', currency: 'сум',
+        available: 'В наличии', unavailable: 'Нет в наличии', stock: 'Остаток',
         cart: 'Добавить в корзину',
     },
     uz: {
         loading: 'Yuklanmoqda…', invalid: 'Mahsulot raqami noto‘g‘ri', missing: 'Mahsulot topilmadi',
         error: 'Mahsulotni yuklab bo‘lmadi', retry: 'Qayta urinish', noImage: 'Rasm mavjud emas',
         photo: 'Surat', color: 'Rang', size: 'O‘lcham', noColor: 'Rangsiz', noSize: 'O‘lchamsiz',
-        available: 'Sotuvda bor', unavailable: 'Sotuvda yo‘q', stock: 'Qoldiq', currency: 'so‘m',
+        available: 'Sotuvda bor', unavailable: 'Sotuvda yo‘q', stock: 'Qoldiq',
         cart: 'Savatga qo‘shish',
     },
 }
 
-const mediaUrl = (url: string) => {
-    const parsed = new URL(url, window.location.origin)
-    return parsed.pathname.startsWith('/media/') ? parsed.pathname + parsed.search : url
-}
+const swatchColors = new Map([
+    ['white', '#ffffff'], ['black', '#1d232b'], ['gray', '#747d89'],
+    ['red', '#c93643'], ['blue', '#326bd4'], ['green', '#2d805b'],
+    ['beige', '#dfc9a8'], ['brown', '#805138'], ['pink', '#ec9ebd'],
+    ['yellow', '#f3ca45'], ['orange', '#ed8738'], ['purple', '#8055aa'],
+])
+
+const normalizeColor = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
 
 const visiblePhotos = (product: Product, color: string) => {
     const general = product.images.filter((photo) => photo.color === '')
-    const matching = color ? product.images.filter((photo) => photo.color === color) : []
+    const matching = color ? product.images.filter((photo) => normalizeColor(photo.color) === color) : []
     if (matching.length) return matching
     if (general.length) return general
     if (!color && product.images.length) return product.images
@@ -47,7 +52,7 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
     const text = messages[language]
     const photos = useMemo(() => visiblePhotos(product, color), [product, color])
     const photo = photos.find(({ id }) => id === photoId) ?? photos[0]
-    const url = photo ? mediaUrl(photo.image) : undefined
+    const url = photo ? productImageUrl(photo.image) : undefined
 
     useEffect(() => {
         // Clear the old selection when it no longer belongs to the gallery.
@@ -62,11 +67,11 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
                 ) : <span>{text.noImage}</span>}
             </div>
             {photos.length > 1 && (
-                <div className="product-details__choices">
+                <div className="product-details__choices product-details__thumbnails">
                     {photos.map((item, index) => (
                         <button key={item.id} type="button" aria-label={text.photo + ' ' + (index + 1)}
                             aria-pressed={item.id === photo.id} onClick={() => setPhotoId(item.id)}>
-                            <img src={mediaUrl(item.image)} alt="" />
+                            <img src={productImageUrl(item.image)} alt="" />
                         </button>
                     ))}
                 </div>
@@ -100,10 +105,15 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
         return () => { active = false }
     }, [id, language, attempt])
 
-    if (status === 'loading') return <p role="status">{text.loading}</p>
-    if (status === 'missing') return <p role="alert">{text.missing}</p>
+    if (status === 'loading') return (
+        <div className="product-details__notice" role="status">
+            <span className="product-details__loading-dot" aria-hidden="true" />
+            {text.loading}
+        </div>
+    )
+    if (status === 'missing') return <p className="product-details__notice" role="alert">{text.missing}</p>
     if (status === 'error') return (
-        <div className="product-details__error">
+        <div className="product-details__notice product-details__error">
             <p role="alert">{text.error}</p>
             <button type="button" onClick={() => setAttempt((value) => value + 1)}>{text.retry}</button>
         </div>
@@ -113,26 +123,26 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
     const variant = product.variants.find((item) => item.id === variantId)
     const colors = new Map<string, string>()
     for (const item of product.variants) {
-        if (!colors.has(item.color_key)) colors.set(item.color_key, item.color.trim())
+        const key = normalizeColor(item.color_key)
+        if (!colors.has(key)) colors.set(key, item.color.trim())
     }
-    const color = variant?.color_key ?? product.variants[0]?.color_key ?? ''
-    const sizes = new Map(product.variants.filter((item) => item.color_key === color)
+    const color = normalizeColor(variant?.color_key ?? product.variants[0]?.color_key ?? '')
+    const sizes = new Map(product.variants.filter((item) => normalizeColor(item.color_key) === color)
         .map((item) => [item.size, item]))
     const price = variant?.price ?? product.price
 
     return (
         <article className="product-details">
-            <Gallery product={product} color={variant?.color_key ?? ''} language={language} />
+            <Gallery product={product} color={variant ? color : ''} language={language} />
             <div className="product-details__info">
                 <h1>{product.name}</h1>
-                <div aria-live="polite">
+                <div className="product-details__summary" aria-live="polite">
                     {price !== null && (
                         <p className="product-details__price">
-                            {Number(price).toLocaleString(language === 'ru' ? 'ru-RU' : 'uz-UZ')}{' '}
-                            {text.currency}
+                            {formatProductPrice(price, language)}
                         </p>
                     )}
-                    <p className="product-details__availability">
+                    <p className="product-details__availability" data-available={Boolean(variant)}>
                         {variant ? text.available : text.unavailable}
                     </p>
                     {variant && <p>{text.stock}: {variant.stock_qty}</p>}
@@ -142,14 +152,24 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                         <legend>{text.color}</legend>
                         <div className="product-details__choices">
                             {Array.from(colors).map(([key, name]) => {
-                                const options = product.variants.filter((item) => item.color_key === key && item.stock_qty > 0)
+                                const options = product.variants.filter((item) => normalizeColor(item.color_key) === key && item.stock_qty > 0)
+                                const hex = swatchColors.get(key)
+                                const selected = Boolean(variant) && color === key
                                 return (
-                                    <button key={key} type="button" disabled={!options.length}
-                                        aria-pressed={variant?.color_key === key}
+                                    <button className="product-details__color" key={key} type="button" disabled={!options.length}
+                                        aria-pressed={selected}
                                         onClick={() => setVariantId(
                                             (options.find((item) => item.size === variant?.size) ?? options[0])?.id,
                                         )}>
-                                        {name || text.noColor}
+                                        <span
+                                            className="product-details__swatch"
+                                            aria-hidden="true"
+                                            style={hex ? { backgroundColor: hex } : undefined}
+                                        >
+                                            {hex ? '' : '?'}
+                                        </span>
+                                        <span>{name || text.noColor}</span>
+                                        {selected && <span aria-hidden="true">✓</span>}
                                     </button>
                                 )
                             })}
@@ -161,7 +181,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                         <legend>{text.size}</legend>
                         <div className="product-details__choices">
                             {Array.from(sizes).map(([size, item]) => (
-                                <button key={item.id} type="button" disabled={item.stock_qty <= 0}
+                                <button className="product-details__size" key={item.id} type="button" disabled={item.stock_qty <= 0}
                                     aria-pressed={item.id === variantId} onClick={() => setVariantId(item.id)}>
                                     {size || text.noSize}
                                 </button>
@@ -181,7 +201,7 @@ const ProductPage = () => {
     const { language } = useLanguage()
     const productId = Number(id)
     if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(productId) || productId <= 0) {
-        return <p role="alert">{messages[language].invalid}</p>
+        return <p className="product-details__notice" role="alert">{messages[language].invalid}</p>
     }
     return <ProductDetails key={productId} id={productId} language={language} />
 }
