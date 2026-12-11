@@ -1,10 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from io import StringIO
 from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth.models import User
+from django.core.management import call_command
 from django.db import close_old_connections, connections
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
@@ -299,6 +301,23 @@ class NotificationTests(TestCase):
         self.assertNotIn("+998", send.call_args.args[1])
         queued.refresh_from_db()
         self.assertEqual(queued.state, "sent")
+
+    @patch("store.services.notification_delivery._send", return_value={"ok": True})
+    def test_delivery_command_limits_batch_and_does_not_resend(self, send):
+        self.subscribe()
+        place_order(self.buyer, uuid4(), payload(self.variant, 1))
+        place_order(self.buyer, uuid4(), payload(self.variant, 1))
+
+        output = StringIO()
+        for _ in range(3):
+            call_command("send_order_notifications", limit=1, stdout=output)
+        self.assertEqual(output.getvalue().splitlines(), [
+            "Processed 1 notifications.",
+            "Processed 1 notifications.",
+            "Processed 0 notifications.",
+        ])
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(OrderNotification.objects.filter(state="sent").count(), 2)
 
     @patch("store.services.notification_delivery._send", side_effect=TimeoutError)
     def test_ambiguous_failure_is_not_resent(self, send):

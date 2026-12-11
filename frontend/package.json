@@ -53,5 +53,8 @@
     "eslint-config-prettier": "^10.1.2",
     "eslint-plugin-react": "^7.37.5",
     "prettier": "^3.5.3"
+  },
+  "overrides": {
+    "websocket-driver": "0.8.3"
   }
 }
