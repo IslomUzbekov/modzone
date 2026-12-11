@@ -1,11 +1,13 @@
 import { isAxiosError } from 'axios'
+import Icon from '../components/Icon'
+import PriceDisplay from '../components/PriceDisplay'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { productApi } from '../api/productApi'
 import { CartLine, useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
-import { formatMinorPrice, formatProductPrice, normalizeColor, priceToMinor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
+import { formatMinorPrice, normalizeColor, priceToMinor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './CartPage.css'
 
 const messages = {
@@ -61,7 +63,7 @@ const CartRow = ({ entry, language }: { entry: ReturnType<typeof resolveLine>; l
         <li className="cart-page__item">
             <div className="cart-page__photo">
                 {url && url !== brokenImage
-                    ? <img src={url} alt="" onError={() => setBrokenImage(url)} />
+                    ? <img src={url} alt="" loading="lazy" onError={() => setBrokenImage(url)} />
                     : <span>{text.noImage}</span>}
             </div>
             <div className="cart-page__details">
@@ -71,7 +73,8 @@ const CartRow = ({ entry, language }: { entry: ReturnType<typeof resolveLine>; l
                 {variant && (
                     <>
                         {attributes && <p>{attributes}</p>}
-                        <p>{text.unit}: {formatProductPrice(variant.price, language)}</p>
+                        <p className="cart-page__unit">{text.unit}: <PriceDisplay price={variant.price}
+                            previous={variant.compare_at_price} percent={variant.discount_percent} language={language} /></p>
                     </>
                 )}
                 {(!variant || stock === 0 || line.quantity > stock) && (
@@ -80,10 +83,10 @@ const CartRow = ({ entry, language }: { entry: ReturnType<typeof resolveLine>; l
                 )}
                 <div className="cart-page__controls" role="group" aria-label={text.quantity}>
                     <button type="button" aria-label={text.less} disabled={!stock || line.quantity <= 1}
-                        onClick={() => setQuantity(line, Math.min(line.quantity - 1, stock), stock)}>−</button>
+                        onClick={() => setQuantity(line, Math.min(line.quantity - 1, stock), stock)}><Icon name="minus" size={17} /></button>
                     <span aria-live="polite">{line.quantity}</span>
                     <button type="button" aria-label={text.more} disabled={line.quantity >= stock}
-                        onClick={() => setQuantity(line, line.quantity + 1, stock)}>+</button>
+                        onClick={() => setQuantity(line, line.quantity + 1, stock)}><Icon name="plus" size={17} /></button>
                 </div>
                 {stock > 0 && line.quantity > stock && (
                     <button type="button" onClick={() => setQuantity(line, stock, stock)}>{text.fix(stock)}</button>
@@ -91,8 +94,8 @@ const CartRow = ({ entry, language }: { entry: ReturnType<typeof resolveLine>; l
                 <p className="cart-page__subtotal">
                     {text.subtotal}: {subtotal === undefined ? '—' : formatMinorPrice(subtotal, language)}
                 </p>
-                <button type="button" onClick={() => remove(line)}>{text.remove}</button>
             </div>
+            <button className="cart-page__remove" type="button" onClick={() => remove(line)} aria-label={text.remove} title={text.remove}><Icon name="trash" size={19} /></button>
         </li>
     )
 }
@@ -130,13 +133,13 @@ const CartPage = () => {
         : undefined
 
     return (
-        <main className="cart-page">
+        <main className="cart-page shopping-bag">
             <header className="cart-page__header">
-                <h1>{text.title}</h1>
-                <Link to="/">{text.catalog}</Link>
+                <h1 className="store-heading">{text.title}</h1>
+                {lines.length > 0 && <Link to="/catalog">{text.catalog}</Link>}
                 {lines.length > 0 && <button type="button" onClick={clear}>{text.clear}</button>}
             </header>
-            {!lines.length ? <p className="cart-page__panel">{text.empty}</p> : !products ? (
+            {!lines.length ? <section className="cart-page__panel cart-page__empty"><div className="account-icon"><Icon name="bag" size={30} /></div><h2>{text.empty}</h2><Link className="store-action" to="/catalog">{text.catalog}</Link></section> : !products ? (
                 <p className="cart-page__panel" role="status">{text.loading}</p>
             ) : (
                 <>
@@ -146,6 +149,7 @@ const CartPage = () => {
                             <button type="button" onClick={() => setAttempt((value) => value + 1)}>{text.retry}</button>
                         </div>
                     )}
+                    <div className="shopping-bag__layout">
                     <ul className="cart-page__items">
                         {entries.map((entry) => (
                             <CartRow key={entry.line.variantId} entry={entry} language={language} />
@@ -156,9 +160,10 @@ const CartPage = () => {
                             {text.total}: {total === undefined ? '—' : formatMinorPrice(total, language)}
                         </p>
                         {total !== undefined
-                            ? <Link to="/checkout">{text.checkout}</Link>
-                            : <button type="button" disabled>{text.checkout}</button>}
+                            ? <Link className="store-action" to="/checkout">{text.checkout}</Link>
+                            : <button className="store-action" type="button" disabled>{text.checkout}</button>}
                     </footer>
+                    </div>
                 </>
             )}
         </main>

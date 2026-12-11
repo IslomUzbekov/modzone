@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { productApi } from '../api/productApi'
 import { storefrontRequest, StorefrontError } from '../api/storefront'
+import Icon from '../components/Icon'
+import PriceDisplay from '../components/PriceDisplay'
 import { OrderSummary } from '../components/OrderSummary'
 import { useAuth } from '../contexts/AuthContext'
 import { useCart } from '../contexts/CartContext'
@@ -49,7 +51,7 @@ const words = {
         title: 'Оформление заказа', accepted: 'Заказ принят', history: 'Мои заказы', back: 'К корзине',
         loading: 'Проверяем корзину…', loadError: 'Не удалось проверить товары или условия доставки',
         retry: 'Повторить', unavailable: 'Проверьте наличие и количество товаров в корзине',
-        noFulfillment: 'Продавец пока не настроил доставку или самовывоз', choose: 'Выберите',
+        noFulfillment: 'Продавец пока не настроил доставку или самовывоз',
         name: 'Имя', phone: 'Телефон', address: 'Адрес', comment: 'Комментарий', optional: 'необязательно',
         fulfillment: 'Получение', pickup: 'Самовывоз', delivery: 'Доставка', zone: 'Адрес в указанной зоне:',
         quote: 'Стоимость доставки уточнит продавец', free: 'Бесплатно', subtotal: 'Товары',
@@ -63,7 +65,7 @@ const words = {
         title: 'Buyurtma berish', accepted: 'Buyurtma qabul qilindi', history: 'Buyurtmalarim', back: 'Savatga qaytish',
         loading: 'Savat tekshirilmoqda…', loadError: 'Mahsulotlar yoki yetkazish shartlarini tekshirib bo‘lmadi',
         retry: 'Qayta urinish', unavailable: 'Savatdagi mahsulotlar qoldig‘i va miqdorini tekshiring',
-        noFulfillment: 'Sotuvchi yetkazish yoki olib ketishni hali sozlamagan', choose: 'Tanlang',
+        noFulfillment: 'Sotuvchi yetkazish yoki olib ketishni hali sozlamagan',
         name: 'Ism', phone: 'Telefon', address: 'Manzil', comment: 'Izoh', optional: 'ixtiyoriy',
         fulfillment: 'Olish usuli', pickup: 'Olib ketish', delivery: 'Yetkazish', zone: 'Manzil ko‘rsatilgan hududda:',
         quote: 'Yetkazish narxini sotuvchi tasdiqlaydi', free: 'Bepul', subtotal: 'Mahsulotlar',
@@ -181,8 +183,9 @@ export default function CheckoutPage() {
     }
 
     return (
-        <main className="cart-page">
-            <h1>{order ? text.accepted : text.title}</h1>
+        <main className="cart-page checkout-page">
+            {order && <div className="account-icon"><Icon name="check" size={28} /></div>}
+            <h1 className="store-heading">{order ? text.accepted : text.title}</h1>
             <p><Link to="/cart">{text.back}</Link> · <Link to="/orders">{text.history}</Link></p>
             {order ? <OrderSummary order={order} language={language} /> : !lines.length ? (
                 <p>{text.unavailable}</p>
@@ -192,7 +195,8 @@ export default function CheckoutPage() {
                     <button type="button" onClick={() => setReload((value) => value + 1)}>{text.retry}</button>
                 </div>
             ) : !state ? <p role="status">{text.loading}</p> : (
-                <form className="cart-page__panel checkout-form" onSubmit={submit}>
+                <form className="checkout-form checkout-layout" onSubmit={submit}>
+                    <aside className="cart-page__panel checkout-overview">
                     {loadError ? <div>
                         <p role="alert">{text.loadError}</p>
                         <button type="button" onClick={() => setReload((value) => value + 1)}>{text.retry}</button>
@@ -202,20 +206,27 @@ export default function CheckoutPage() {
                             {product?.name ?? '#' + line.productId}
                             {variant ? [variant.color, variant.size].filter(Boolean).map((value) => ' · ' + value).join('') : ''}
                             {' × '}{line.quantity}
-                            {variant ? ': ' + formatProductPrice(variant.price, language) : ''}
+                            {variant && <div><PriceDisplay price={variant.price} previous={variant.compare_at_price}
+                                percent={variant.discount_percent} language={language} /></div>}
                         </li>)}
                     </ul>
-                    <p>{text.subtotal}: {ready ? formatMinorPrice(subtotal, language) : '—'}</p>
+                    <p className="checkout-total">{text.subtotal}: {ready ? formatMinorPrice(subtotal, language) : '—'}</p>
                     {!ready && <p role="alert">{text.unavailable}</p>}
                     {!state.options.pickup && !state.options.delivery && <p>{text.noFulfillment}</p>}
+                    </aside>
+                    <div className="cart-page__panel checkout-fields">
                     <fieldset disabled={placing}>
                         <label>{text.name}<input required name="name" autoComplete="name" maxLength={150} defaultValue={session?.user?.name} /></label>
                         <label>{text.phone}<input required name="phone" type="tel" autoComplete="tel" maxLength={32} /></label>
-                        <label>{text.fulfillment}<select required value={fulfillment} onChange={(event) => setFulfillment(event.target.value)}>
-                            <option value="">{text.choose}</option>
-                            {state.options.pickup && <option value="pickup">{text.pickup}</option>}
-                            {state.options.delivery && <option value="delivery">{text.delivery}</option>}
-                        </select></label>
+                        <fieldset className="checkout-options">
+                            <legend>{text.fulfillment}</legend>
+                            {state.options.pickup && <label className="checkout-option"><Icon name="pin" />
+                                <input type="radio" name="fulfillment" required checked={fulfillment === 'pickup'} onChange={() => setFulfillment('pickup')} />{text.pickup}
+                            </label>}
+                            {state.options.delivery && <label className="checkout-option"><Icon name="truck" />
+                                <input type="radio" name="fulfillment" required checked={fulfillment === 'delivery'} onChange={() => setFulfillment('delivery')} />{text.delivery}
+                            </label>}
+                        </fieldset>
                         {fulfillment === 'pickup' && <p>{state.options.pickup}</p>}
                         {offer && (
                             <>
@@ -228,15 +239,19 @@ export default function CheckoutPage() {
                                     : priceToMinor(offer.fee) === BigInt(0) ? text.free : formatProductPrice(offer.fee, language)}</p>
                             </>
                         )}
-                        {ready && confirmedFee != null && <p>{text.total}: {formatMinorPrice(subtotal + priceToMinor(confirmedFee), language)}</p>}
-                        <label>{text.payment}<select value={payment} onChange={(event) => setPayment(event.target.value)}>
-                            {state.options.payments.map((method) => <option value={method} key={method}>{text[method]}</option>)}
-                        </select></label>
+                        {ready && confirmedFee != null && <p className="checkout-total">{text.total}: {formatMinorPrice(subtotal + priceToMinor(confirmedFee), language)}</p>}
+                        <fieldset className="checkout-options">
+                            <legend>{text.payment}</legend>
+                            {state.options.payments.map((method) => <label key={method} className="checkout-option"><Icon name="receipt" />
+                                <input type="radio" name="payment" required checked={payment === method} onChange={() => setPayment(method)} />{text[method]}
+                            </label>)}
+                        </fieldset>
                         <label>{text.comment} ({text.optional})<textarea name="comment" maxLength={500} /></label>
                     </fieldset>
                     {issue && <p role="alert">{text[issue]}</p>}
                     {issue === 'changed' && <button type="button" onClick={() => { setIssue(undefined); setReload((value) => value + 1) }}>{text.retry}</button>}
-                    <button type="submit" disabled={!canSubmit || placing}>{placing ? text.submitting : text.submit}</button>
+                    <button className="store-action" type="submit" disabled={!canSubmit || placing}>{placing ? text.submitting : text.submit}</button>
+                    </div>
                 </form>
             )}
         </main>

@@ -1,5 +1,6 @@
 export interface ShopperOrder {
     number: string
+    created_at?: string
     status: string
     payment_method: 'cash' | 'transfer'
     payment_status: 'unpaid' | 'verified'

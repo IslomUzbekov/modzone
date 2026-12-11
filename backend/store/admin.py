@@ -21,6 +21,9 @@ from .models import (
     Product,
     ProductImage,
     ProductVariant,
+    Promotion,
+    StorefrontBrand,
+    StorefrontCollection,
     generate_unique_sku,
     normalize_color,
 )
@@ -410,3 +413,24 @@ class OrderNotificationAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(StorefrontBrand)
+class StorefrontBrandAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return not StorefrontBrand.objects.exists() and super().has_add_permission(request)
+
+
+@admin.register(Promotion)
+class PromotionAdmin(admin.ModelAdmin):
+    list_display = ("name", "name_uz", "is_published", "starts_at", "ends_at", "sort_order")
+    list_filter = ("is_published",)
+    search_fields = ("name", "name_uz")
+
+
+@admin.register(StorefrontCollection)
+class StorefrontCollectionAdmin(admin.ModelAdmin):
+    list_display = ("name", "name_uz", "kind", "is_published", "show_home", "sort_order")
+    list_filter = ("kind", "is_published", "show_home")
+    search_fields = ("name", "name_uz")
+    autocomplete_fields = ("products",)

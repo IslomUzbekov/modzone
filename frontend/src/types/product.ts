@@ -4,6 +4,8 @@ export interface ProductVariant {
     size: string
     color: string
     color_key: string
+    compare_at_price?: string | null
+    discount_percent?: number | null
     price: string
     stock_qty: number
 }
@@ -19,6 +21,8 @@ export interface Product {
     id: number
     name: string
     description: string
+    compare_at_price?: string | null
+    discount_percent?: number | null
     price: string | null
     image: string | null
     category: number
@@ -28,3 +32,7 @@ export interface Product {
     variants: ProductVariant[]
     images: ProductImage[]
 }
+
+
+export type ProductPreview = Pick<Product, 'id' | 'name' | 'price' | 'image' | 'stock' | 'compare_at_price' | 'discount_percent'>
+    & Partial<Pick<Product, 'images' | 'variants'>>

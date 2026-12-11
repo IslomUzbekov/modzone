@@ -1,22 +1,57 @@
-from django.db.models import Prefetch
+from decimal import Decimal
+
+from django.db.models import Case, Exists, F, OuterRef, Prefetch, Subquery, Value, When
 from rest_framework import serializers
 from rest_framework.filters import SearchFilter
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from store.models import Category, Product, ProductVariant
+from store.models import Category, Product, ProductVariant, normalize_color
 from store.serializers import CategorySerializer, ProductSerializer
+
+
+def public_variants():
+    return ProductVariant.objects.filter(is_active=True)
+
+
+def product_cards(queryset, variants):
+    return queryset.prefetch_related(
+        Prefetch("variants", queryset=variants, to_attr="public_variants"), "images",
+    )
+
+
+def public_facet_values(field):
+    return public_variants().filter(product__is_published=True).exclude(
+        **{field: ""},
+    ).values_list(field, flat=True).order_by(field).distinct()
 
 
 class CatalogPagination(PageNumberPagination):
     page_size = 20
 
 
+class CatalogFilters(serializers.Serializer):
+    category = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+    collection = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+    color = serializers.CharField(max_length=160, required=False)
+    size = serializers.CharField(max_length=50, required=False)
+    min_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
+    max_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
+    availability = serializers.ChoiceField(choices=("in_stock", "out_of_stock"), required=False)
+    ordering = serializers.ChoiceField(choices=("newest", "price", "-price"), required=False)
+    deals = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if {"min_price", "max_price"} <= attrs.keys() and attrs["min_price"] > attrs["max_price"]:
+            raise serializers.ValidationError({"max_price": "Цена ниже минимальной."})
+        return attrs
+
+
 class CategoryViewSet(ReadOnlyModelViewSet):
     permission_classes = [AllowAny]
     pagination_class = CatalogPagination
-    queryset = Category.objects.order_by('pk')
+    queryset = Category.objects.order_by("pk")
     serializer_class = CategorySerializer
 
 
@@ -25,25 +60,55 @@ class ProductViewSet(ReadOnlyModelViewSet):
     pagination_class = CatalogPagination
     serializer_class = ProductSerializer
     filter_backends = [SearchFilter]
-    search_fields = ['name', 'name_uz']
-    queryset = Product.objects.filter(is_published=True).prefetch_related(
-        Prefetch('variants', queryset=ProductVariant.objects.filter(
-            is_active=True,
-        ), to_attr='public_variants'),
-        'images',
-    ).order_by('pk')
+    search_fields = ["name", "name_uz"]
+    queryset = Product.objects.filter(is_published=True).order_by("pk")
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        category = self.request.query_params.get('category')
-        if category is not None:
-            try:
-                category_id = int(category)
-                if not 0 < category_id <= 9223372036854775807:
-                    raise ValueError
-            except ValueError:
-                raise serializers.ValidationError({
-                    'category': 'Ожидается положительный ID категории.',
-                })
-            queryset = queryset.filter(category_id=category_id)
-        return queryset
+        variants = public_variants()
+        if self.action != "list":
+            return product_cards(queryset, variants)
+
+        params = CatalogFilters(data=self.request.query_params.dict())
+        params.is_valid(raise_exception=True)
+        filters = params.validated_data
+        if "category" in filters:
+            queryset = queryset.filter(category_id=filters["category"])
+        if "collection" in filters:
+            queryset = queryset.filter(
+                storefront_collections__pk=filters["collection"],
+                storefront_collections__is_published=True,
+            )
+        if "color" in filters:
+            key = normalize_color(filters["color"])
+            values = [value for value in public_facet_values("color") if normalize_color(value) == key]
+            variants = variants.filter(color__in=values)
+        if "size" in filters:
+            variants = variants.filter(size__iexact=filters["size"])
+        if "min_price" in filters:
+            variants = variants.filter(price__gte=filters["min_price"])
+        if "max_price" in filters:
+            variants = variants.filter(price__lte=filters["max_price"])
+        if filters.get("deals"):
+            variants = variants.filter(compare_at_price__isnull=False, stock_qty__gt=0)
+        if filters.get("availability") == "in_stock":
+            variants = variants.filter(stock_qty__gt=0)
+        if filters.get("availability") == "out_of_stock":
+            queryset = queryset.filter(~Exists(variants.filter(product_id=OuterRef("pk"), stock_qty__gt=0)))
+            variants = variants.filter(stock_qty=0)
+        if filters.keys() & {"color", "size", "min_price", "max_price", "availability"} or filters.get("deals"):
+            queryset = queryset.filter(Exists(variants.filter(product_id=OuterRef("pk"))))
+
+        order = filters.get("ordering")
+        if order == "newest":
+            queryset = queryset.order_by("-created_at", "-pk")
+        elif order:
+            queryset = queryset.annotate(display_price=Subquery(
+                variants.filter(product_id=OuterRef("pk")).order_by(
+                    Case(When(stock_qty__gt=0, then=Value(0)), default=Value(1)), "price", "pk",
+                ).values("price")[:1],
+            )).order_by(
+                F("display_price").desc(nulls_last=True) if order == "-price" else F("display_price").asc(nulls_last=True),
+                "pk",
+            )
+        return product_cards(queryset, variants)

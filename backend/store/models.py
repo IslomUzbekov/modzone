@@ -1,10 +1,11 @@
+import re
 from decimal import Decimal
 from uuid import uuid4
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import IntegrityError, connections, models, router, transaction
 from django.db.models.functions import Lower, Trim
 from django.utils import timezone
@@ -205,6 +206,10 @@ class ProductVariant(models.Model):
         validators=[MinValueValidator(0)],
         help_text=_("Price in UZS"),
     )
+    # Price is the selling price. The optional reference price is display-only.
+    compare_at_price = models.DecimalField(
+        "Прежняя цена", max_digits=10, decimal_places=2, null=True, blank=True,
+    )
     stock_qty = models.PositiveIntegerField(verbose_name=_("Stock quantity"), default=0)
     is_active = models.BooleanField(verbose_name=_("Is active"), default=True)
 
@@ -228,6 +233,10 @@ class ProductVariant(models.Model):
                 name="variant_price_nonnegative",
             ),
             models.CheckConstraint(
+                condition=models.Q(compare_at_price__isnull=True) | models.Q(compare_at_price__gt=models.F("price")),
+                name="variant_compare_above_price",
+            ),
+            models.CheckConstraint(
                 check=models.Q(stock_qty__gte=0),
                 name="variant_stock_nonnegative",
             ),
@@ -240,6 +249,8 @@ class ProductVariant(models.Model):
     def clean(self):
         super().clean()
 
+        if self.compare_at_price is not None and self.price is not None and self.compare_at_price <= self.price:
+            raise ValidationError({"compare_at_price": "Прежняя цена должна быть выше текущей."})
         self.sku = (self.sku or "").strip().upper()
         self.size = self.size.strip()
         self.color = self.color.strip()
@@ -556,3 +567,112 @@ class OrderNotification(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=("state", "available_at"), name="notification_queue_idx")]
+
+
+class StorefrontBrand(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    name = models.CharField("Название магазина", max_length=80, default="Modzone")
+    logo = models.ImageField("Логотип", upload_to="storefront/branding/", blank=True)
+    tagline = models.CharField("Подзаголовок RU", max_length=150, blank=True)
+    tagline_uz = models.CharField("Подзаголовок UZ", max_length=150, blank=True)
+    primary = models.CharField(
+        "Основной цвет", max_length=7, default="#24392e",
+        validators=[RegexValidator(r"\A#[0-9A-Fa-f]{6}\Z")],
+    )
+    accent = models.CharField(
+        "Акцент", max_length=7, default="#ded9c8",
+        validators=[RegexValidator(r"\A#[0-9A-Fa-f]{6}\Z")],
+    )
+    show_categories = models.BooleanField("Категории на главной", default=True)
+    show_new = models.BooleanField("Новинки на главной", default=True)
+    show_best = models.BooleanField("Бестселлеры на главной", default=True)
+    show_deals = models.BooleanField("Скидки на главной", default=True)
+
+    class Meta:
+        verbose_name = "Оформление витрины"
+        verbose_name_plural = "Оформление витрины"
+        constraints = [models.CheckConstraint(condition=models.Q(pk=1), name="single_storefront_brand")]
+
+    def __str__(self):
+        return self.name
+
+
+PROMOTION_ROUTE = re.compile(r"/(?:(catalog)|(?:(category|product)/([1-9][0-9]{0,18})))")
+
+
+def promotion_target(value):
+    collection = re.fullmatch(r"/catalog\?collection=([1-9][0-9]{0,18})", value)
+    if collection:
+        identifier = int(collection[1])
+        return ("collection", identifier) if identifier <= 2**63 - 1 else None
+    match = PROMOTION_ROUTE.fullmatch(value)
+    if not match:
+        return None
+    if match[1]:
+        return "catalog", None
+    identifier = int(match[3])
+    return (match[2], identifier) if identifier <= 2**63 - 1 else None
+
+
+class Promotion(LocalizedContentMixin, models.Model):
+    name = models.CharField("Заголовок RU", max_length=100, blank=True)
+    name_uz = models.CharField("Заголовок UZ", max_length=100, blank=True)
+    subtitle = models.CharField("Подзаголовок RU", max_length=220, blank=True)
+    subtitle_uz = models.CharField("Подзаголовок UZ", max_length=220, blank=True)
+    image = models.ImageField("Изображение", upload_to="storefront/promotions/")
+    link = models.CharField("Внутренняя ссылка", max_length=64, blank=True,
+                            help_text="Например: /catalog, /category/12, /product/34.")
+    is_published = models.BooleanField("Опубликовано", default=False)
+    sort_order = models.PositiveIntegerField("Порядок", default=0)
+    starts_at = models.DateTimeField("Начало публикации", null=True, blank=True)
+    ends_at = models.DateTimeField("Конец публикации", null=True, blank=True)
+
+    class Meta:
+        ordering = ("sort_order", "pk")
+        verbose_name = "Промобаннер"
+        verbose_name_plural = "Промобаннеры"
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(starts_at__isnull=True) | models.Q(ends_at__isnull=True)
+                       | models.Q(ends_at__gt=models.F("starts_at"))),
+            name="promotion_publication_window",
+        )]
+
+    def clean(self):
+        super().clean()
+        if self.link:
+            target = promotion_target(self.link)
+            if not target:
+                raise ValidationError({"link": "Укажите маршрут каталога, категории или опубликованного товара."})
+            kind, identifier = target
+            if kind == "product" and not Product.objects.filter(pk=identifier, is_published=True).exists():
+                raise ValidationError({"link": "Товар должен быть опубликован."})
+            if kind == "collection" and not StorefrontCollection.objects.filter(pk=identifier, is_published=True).exists():
+                raise ValidationError({"link": "Подборка должна быть опубликована."})
+            if kind == "category" and not Category.objects.filter(pk=identifier).exists():
+                raise ValidationError({"link": "Категория не найдена."})
+
+    def __str__(self):
+        return self.get_localized_name()
+
+
+class StorefrontCollection(LocalizedContentMixin, models.Model):
+    class Kind(models.TextChoices):
+        FEATURED = "featured", "Выбор магазина"
+        RECOMMENDATIONS = "recommendations", "Рекомендации магазина"
+        COLLECTION = "collection", "Подборка"
+
+    name = models.CharField("Название RU", max_length=100, blank=True)
+    name_uz = models.CharField("Название UZ", max_length=100, blank=True)
+    products = models.ManyToManyField(Product, verbose_name="Товары", related_name="storefront_collections", blank=True)
+    kind = models.CharField("Тип", max_length=20, choices=Kind.choices, default=Kind.COLLECTION)
+    is_published = models.BooleanField("Опубликовано", default=False)
+    show_home = models.BooleanField("На главной", default=True)
+    sort_order = models.PositiveIntegerField("Порядок", default=0)
+
+    class Meta:
+        ordering = ("sort_order", "pk")
+        verbose_name = "Подборка витрины"
+        verbose_name_plural = "Подборки витрины"
+
+    def __str__(self):
+        return self.get_localized_name()

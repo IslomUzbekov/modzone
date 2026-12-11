@@ -63,7 +63,7 @@ test('logs in and retries checkout after reload with the same key and no client 
         csrf: 'fixture-csrf', body: { init_data: 'fixture-raw-signed-data' },
     })
     fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+998901234567' } })
-    fireEvent.change(screen.getByLabelText('Получение'), { target: { value: 'delivery' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Доставка' }))
     fireEvent.change(screen.getByLabelText('Адрес'), { target: { value: 'Fixture' } })
     expect(screen.getByText(/Стоимость доставки уточнит продавец/)).toBeInTheDocument()
     const submit = screen.getByRole('button', { name: 'Подтвердить заказ' })
@@ -77,7 +77,7 @@ test('logs in and retries checkout after reload with the same key and no client 
     })
     open('/checkout')
     fireEvent.change(await screen.findByLabelText('Телефон'), { target: { value: '+998901234567' } })
-    fireEvent.change(screen.getByLabelText('Получение'), { target: { value: 'delivery' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Доставка' }))
     fireEvent.change(screen.getByLabelText('Адрес'), { target: { value: 'Fixture' } })
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить заказ' }))
     expect(await screen.findByRole('heading', { name: 'Заказ принят' })).toBeInTheDocument()

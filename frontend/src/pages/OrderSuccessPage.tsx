@@ -1,19 +1,18 @@
-// src/pages/OrderSuccessPage.tsx
-// Страница после успешной оформления
-
 import { Link } from 'react-router-dom'
-import PageTitle from '../components/common/PageTitle'
+import Icon from '../components/Icon'
+import { useLanguage } from '../contexts/LanguageContext'
 
-const OrderSuccessPage = () => {
+export default function OrderSuccessPage() {
+    const { language } = useLanguage()
+    const ru = language === 'ru'
     return (
-        <div style={{ textAlign: 'center', marginTop: '50px' }}>
-            <PageTitle title="Заказ успешно оформлен!" />
-            <p>Благодарим за покупку! Мы уже обрабатываем ваш заказ.</p>
-            <Link to="/" style={{ fontSize: '18px', color: '#007bff' }}>
-                Вернуться в магазин
-            </Link>
-        </div>
+        <main className="cart-page login-page">
+            <section className="cart-page__panel login-panel">
+                <Icon name="receipt" size={32} />
+                <h1 className="store-heading">{ru ? 'Статус заказа' : 'Buyurtma holati'}</h1>
+                <Link className="store-action" to="/orders">{ru ? 'Открыть заказы' : 'Buyurtmalarni ochish'}</Link>
+                <Link className="store-chip" to="/">{ru ? 'Вернуться в магазин' : 'Do‘konga qaytish'}</Link>
+            </section>
+        </main>
     )
 }
-
-export default OrderSuccessPage

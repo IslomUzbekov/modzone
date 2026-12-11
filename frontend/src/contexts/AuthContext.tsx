@@ -12,7 +12,7 @@ type LoginState = { session: Session | null; error: boolean }
 interface AuthState extends LoginState {
     loading: boolean
     retry: () => Promise<void>
-    browserLogin: () => Promise<void>
+    browserLogin: (returnTo: string) => Promise<void>
     logout: () => Promise<void>
 }
 
@@ -56,11 +56,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             setLoading(false)
         }
     }
-    const browserLogin = async () => {
+    const browserLogin = async (returnTo: string) => {
         if (!state.session) return
         setLoading(true)
         try {
-            const response = await storefrontRequest<{ url: string }>('auth/oidc/start/', { csrf: state.session.csrf })
+            const response = await storefrontRequest<{ url: string }>('auth/oidc/start/', { csrf: state.session.csrf, body: { return_to: returnTo } })
             window.location.assign(response.url)
         } catch {
             setState({ ...state, error: true })

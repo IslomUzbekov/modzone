@@ -1,12 +1,14 @@
 import { isAxiosError } from 'axios'
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 
 import { productApi } from '../api/productApi'
+import Icon from '../components/Icon'
+import PriceDisplay from '../components/PriceDisplay'
 import { useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product, ProductVariant } from '../types/product'
-import { formatProductPrice, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
+import { colorSwatches, formatMinorPrice, priceToMinor, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './ProductPage.css'
 
 const messages = {
@@ -30,14 +32,10 @@ const messages = {
     },
 }
 
-const swatchColors = new Map([
-    ['white', '#ffffff'], ['black', '#1d232b'], ['gray', '#747d89'],
-    ['red', '#c93643'], ['blue', '#326bd4'], ['green', '#2d805b'],
-    ['beige', '#dfc9a8'], ['brown', '#805138'], ['pink', '#ec9ebd'],
-    ['yellow', '#f3ca45'], ['orange', '#ed8738'], ['purple', '#8055aa'],
-])
-
 const Gallery = ({ product, color, language }: { product: Product; color: string; language: Language }) => {
+    const { state } = useLocation()
+    const from: unknown = state?.from
+    const back = typeof from === 'string' && /^\/(?:$|catalog(?:\?|$)|category\/\d+(?:\?|$))/.test(from) ? from : '/catalog'
     const [photoId, setPhotoId] = useState<number>()
     const [failedUrl, setFailedUrl] = useState<string>()
     const text = messages[language]
@@ -52,6 +50,8 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
 
     return (
         <div className="product-details__gallery">
+            <Link className="store-icon-button" to={back} aria-label={language === 'ru' ? 'Вернуться в каталог' : 'Katalogga qaytish'}><Icon name="back" /></Link>
+            <Link className="store-icon-button" to="/cart" aria-label={language === 'ru' ? 'Открыть корзину' : 'Savatni ochish'}><Icon name="bag" /></Link>
             <div className="product-details__photo">
                 {url && url !== failedUrl ? (
                     <img src={url} alt={photo.alt || product.name} onError={() => setFailedUrl(url)} />
@@ -62,7 +62,7 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
                     {photos.map((item, index) => (
                         <button key={item.id} type="button" aria-label={text.photo + ' ' + (index + 1)}
                             aria-pressed={item.id === photo.id} onClick={() => setPhotoId(item.id)}>
-                            <img src={productImageUrl(item.image)} alt="" />
+                            <img src={productImageUrl(item.image)} alt="" loading="lazy" />
                         </button>
                     ))}
                 </div>
@@ -92,19 +92,24 @@ const CartPurchase = ({ productId, variant, language }: {
         <div className="product-details__purchase">
             <div className="product-details__choices" role="group" aria-label={text.quantity}>
                 <button type="button" aria-label={text.decrease} disabled={count <= 1}
-                    onClick={() => updateQuantity(count - 1)}>−</button>
+                    onClick={() => updateQuantity(count - 1)} className="store-icon-button"><Icon name="minus" size={18} /></button>
                 <span className="product-details__quantity">{count}</span>
                 <button type="button" aria-label={text.increase} disabled={count >= remaining}
-                    onClick={() => updateQuantity(count + 1)}>+</button>
+                    onClick={() => updateQuantity(count + 1)} className="store-icon-button"><Icon name="plus" size={18} /></button>
             </div>
-            <button className="product-details__cart" type="button" disabled={!count} onClick={() => {
-                add(item, count, variant.stock_qty)
-                setQuantity(1)
-                setAdded(true)
-            }}>{text.cart}</button>
-            <div role="status">
-                {added && <p>{text.added}</p>}
-                {!remaining && <p>{text.limit}</p>}
+            <div className="product-details__bar">
+                <button className="product-details__cart store-action" type="button" disabled={!count} onClick={() => {
+                    add(item, count, variant.stock_qty)
+                    setQuantity(1)
+                    setAdded(true)
+                }}>
+                    <Icon name="bag" size={19} />
+                    <span>{text.cart}{count > 0 && ' · ' + formatMinorPrice(priceToMinor(variant.price) * BigInt(count), language)}</span>
+                </button>
+                <div role="status">
+                    {added && <p>{text.added}</p>}
+                    {!remaining && <p>{text.limit}</p>}
+                </div>
             </div>
         </div>
     )
@@ -165,17 +170,18 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
         <article className="product-details">
             <Gallery product={product} color={variant ? color : ''} language={language} />
             <div className="product-details__info">
-                <h1>{product.name}</h1>
+                <h1 className="store-heading">{product.name}</h1>
                 <div className="product-details__summary" aria-live="polite">
                     {price !== null && (
                         <p className="product-details__price">
-                            {formatProductPrice(price, language)}
+                            <PriceDisplay price={price} previous={variant ? variant.compare_at_price : product.compare_at_price}
+                                percent={variant ? variant.discount_percent : product.discount_percent} language={language} />
                         </p>
                     )}
                     <p className="product-details__availability" data-available={Boolean(variant)}>
                         {variant ? text.available : text.unavailable}
                     </p>
-                    {variant && <p>{text.stock}: {variant.stock_qty}</p>}
+                    {variant && <p className="product-details__stock">{text.stock}: {variant.stock_qty}</p>}
                 </div>
                 {Array.from(colors.keys()).some(Boolean) && (
                     <fieldset>
@@ -183,10 +189,10 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                         <div className="product-details__choices">
                             {Array.from(colors).map(([key, name]) => {
                                 const options = product.variants.filter((item) => normalizeColor(item.color_key) === key && item.stock_qty > 0)
-                                const hex = swatchColors.get(key)
+                                const hex = colorSwatches.get(key)
                                 const selected = Boolean(variant) && color === key
                                 return (
-                                    <button className="product-details__color" key={key} type="button" disabled={!options.length}
+                                    <button className="store-chip product-details__color" key={key} type="button" disabled={!options.length}
                                         aria-pressed={selected}
                                         onClick={() => setVariantId(
                                             (options.find((item) => item.size === variant?.size) ?? options[0])?.id,
@@ -199,7 +205,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                                             {hex ? '' : '?'}
                                         </span>
                                         <span>{name || text.noColor}</span>
-                                        {selected && <span aria-hidden="true">✓</span>}
+                                        {selected && <Icon name="check" size={15} />}
                                     </button>
                                 )
                             })}
@@ -211,7 +217,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                         <legend>{text.size}</legend>
                         <div className="product-details__choices">
                             {Array.from(sizes).map(([size, item]) => (
-                                <button className="product-details__size" key={item.id} type="button" disabled={item.stock_qty <= 0}
+                                <button className="store-chip product-details__size" key={item.id} type="button" disabled={item.stock_qty <= 0}
                                     aria-pressed={item.id === variantId} onClick={() => setVariantId(item.id)}>
                                     {size || text.noSize}
                                 </button>
@@ -219,10 +225,15 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                         </div>
                     </fieldset>
                 )}
-                {product.description && <p className="product-details__description">{product.description}</p>}
                 {variant
                     ? <CartPurchase key={variant.id} productId={product.id} variant={variant} language={language} />
-                    : <button className="product-details__cart" type="button" disabled>{text.cart}</button>}
+                    : <div className="product-details__bar"><button className="product-details__cart store-action" type="button" disabled>
+                        <Icon name="bag" size={19} />{text.cart}
+                    </button></div>}
+                {product.description && <details className="product-details__information">
+                    <summary><Icon name="info" size={19} />{language === 'ru' ? 'Описание' : 'Tavsif'}<Icon name="right" size={16} /></summary>
+                    <p className="product-details__description">{product.description}</p>
+                </details>}
             </div>
         </article>
     )

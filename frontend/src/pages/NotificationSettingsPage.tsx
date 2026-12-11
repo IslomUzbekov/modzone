@@ -32,8 +32,8 @@ export default function NotificationSettingsPage() {
     }, [attempt])
 
     return (
-        <main className="cart-page">
-            <h1>{ru ? 'Уведомления' : 'Bildirishnomalar'}</h1>
+        <main className="cart-page account-page notification-page">
+            <h1 className="store-heading">{ru ? 'Уведомления' : 'Bildirishnomalar'}</h1>
             <Link to="/orders">{ru ? 'Мои заказы' : 'Buyurtmalarim'}</Link>
             {error && <p role="alert">{ru ? 'Не удалось обновить настройки' : 'Sozlamalarni yangilab bo‘lmadi'}</p>}
             {!prefs ? error
@@ -60,7 +60,7 @@ export default function NotificationSettingsPage() {
                         ? 'У магазина пока нет разрешения писать вам в Telegram. Статусы заказов доступны в приложении.'
                         : 'Do‘konda sizga Telegram orqali yozish ruxsati yo‘q. Buyurtma holatlari ilovada mavjud.'}</p>}
                     <fieldset disabled={saving}>
-                        {keys.map((key, index) => <label className="checkout-form__check" key={key}>
+                        {keys.map((key, index) => <label className="notification-toggle" data-marketing={key === 'notify_marketing'} key={key}>
                             <input type="checkbox" checked={prefs[key]} onChange={(event) => {
                                 setPrefs({ ...prefs, [key]: event.target.checked })
                                 setSaved(false)
@@ -76,7 +76,7 @@ export default function NotificationSettingsPage() {
                             </select>
                         </label>
                     </fieldset>
-                    <button type="submit" disabled={saving}>{ru ? 'Сохранить' : 'Saqlash'}</button>
+                    <button className="store-action" type="submit" disabled={saving}>{ru ? 'Сохранить' : 'Saqlash'}</button>
                     {saved && <p role="status">{ru ? 'Сохранено' : 'Saqlandi'}</p>}
                 </form>}
         </main>

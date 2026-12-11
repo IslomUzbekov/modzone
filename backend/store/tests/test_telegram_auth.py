@@ -60,6 +60,12 @@ class TelegramAuthTests(TestCase):
             self.assertEqual(self.post("telegram/", {"init_data": value}).status_code, 400)
         self.assertEqual(User.objects.count(), 0)
 
+    def test_oidc_return_path_is_restricted_to_protected_storefront_routes(self):
+        self.post("oidc/start/", {"return_to": "/profile"})
+        self.assertEqual(self.client.session["telegram_oidc"]["return_to"], "/profile")
+        self.post("oidc/start/", {"return_to": "//foreign.example/profile"})
+        self.assertEqual(self.client.session["telegram_oidc"]["return_to"], "/checkout")
+
     def test_oidc_state_pkce_signed_claims_and_linked_mini_identity(self):
         self.post("telegram/", {"init_data": signed_data()})
         self.post("logout/")

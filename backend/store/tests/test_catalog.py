@@ -292,6 +292,8 @@ class CatalogTests(APITestCase):
                 "color_key",
                 "price",
                 "stock_qty",
+                "compare_at_price",
+                "discount_percent",
             },
         )
         self.assertNotIn("is_published", item)

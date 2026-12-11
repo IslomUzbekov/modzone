@@ -10,6 +10,8 @@ let mockId = '1'
 
 jest.mock('react-router-dom', () => ({
     useParams: () => ({ id: mockId }),
+    useLocation: () => ({ state: null }),
+    Link: ({ to, children, ...props }: React.ComponentProps<'a'> & { to: string }) => <a href={to} {...props}>{children}</a>,
 }), { virtual: true })
 jest.mock('axios', () => ({ isAxiosError: (error: { isAxiosError?: boolean }) => error.isAxiosError === true }))
 jest.mock('../api/productApi', () => ({ productApi: { getById: jest.fn() } }))
@@ -32,7 +34,7 @@ const product: Product = {
 }
 
 const getById = productApi.getById as jest.MockedFunction<typeof productApi.getById>
-const button = (name: string) => screen.getByRole('button', { name })
+const button = (name: string) => screen.getByRole('button', { name: name === 'Добавить в корзину' ? /^Добавить в корзину/ : name })
 
 const Screen = () => {
     const { setLanguage } = useLanguage()
@@ -55,13 +57,13 @@ test('selects in-stock variants and updates price, stock and photos without fetc
     fireEvent.click(button('Фото 2'))
     expect(screen.getByAltText('White back')).toHaveAttribute('src', '/media/white-back.jpg')
     fireEvent.click(button('M'))
-    expect(screen.getByText(/20\s000 сум/)).toBeInTheDocument()
+    expect(screen.getByText(/^20\s000 сум$/)).toBeInTheDocument()
     expect(screen.getByText('Остаток: 2')).toBeInTheDocument()
     fireEvent.click(button('Black'))
     expect(button('S')).toHaveAttribute('aria-pressed', 'true')
     expect(button('M')).toBeDisabled()
     fireEvent.click(button('M'))
-    expect(screen.getByText(/30\s000 сум/)).toBeInTheDocument()
+    expect(screen.getByText(/^30\s000 сум$/)).toBeInTheDocument()
     expect(screen.getByText('Остаток: 6')).toBeInTheDocument()
     expect(screen.getByAltText('General')).toBeInTheDocument()
     expect(getById).toHaveBeenCalledTimes(1)
@@ -177,6 +179,7 @@ test('adds selected variants, merges repeated adds and respects remaining stock'
     expect(screen.getByText('Достигнут доступный остаток')).toBeInTheDocument()
     fireEvent.click(button('Black'))
     fireEvent.click(button('Увеличить количество'))
+    expect(button('Добавить в корзину')).toHaveAccessibleName(/60\s000 сум/)
     fireEvent.click(button('Добавить в корзину'))
     expect(JSON.parse(localStorage.getItem('modzone_cart_v1') ?? 'null')).toEqual([
         { productId: 1, variantId: 2, quantity: 2 },

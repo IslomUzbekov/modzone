@@ -34,15 +34,26 @@ class CategorySerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+def discount_percent(variant):
+    original = variant.compare_at_price
+    if original is None or original <= variant.price:
+        return None
+    return int((original - variant.price) * 100 / original) or None
+
+
 class ProductVariantSerializer(serializers.ModelSerializer):
     color_key = serializers.SerializerMethodField()
+    discount_percent = serializers.SerializerMethodField()
+
+    def get_discount_percent(self, obj):
+        return discount_percent(obj)
 
     def get_color_key(self, obj):
         return normalize_color(obj.color)
 
     class Meta:
         model = ProductVariant
-        fields = ("id", "sku", "size", "color", "color_key", "price", "stock_qty")
+        fields = ("id", "sku", "size", "color", "color_key", "price", "stock_qty", "compare_at_price", "discount_percent")
         read_only_fields = fields
 
 
@@ -73,6 +84,8 @@ class ProductSerializer(serializers.ModelSerializer):
     images = ProductImageSerializer(many=True, read_only=True)
     price = serializers.SerializerMethodField()
     stock = serializers.SerializerMethodField()
+    compare_at_price = serializers.SerializerMethodField()
+    discount_percent = serializers.SerializerMethodField()
     image = serializers.SerializerMethodField()
     currency = serializers.CharField(default="UZS", read_only=True)
 
@@ -86,6 +99,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "image",
             "category",
             "stock",
+            "compare_at_price",
+            "discount_percent",
             "created_at",
             "currency",
             "variants",
@@ -93,9 +108,20 @@ class ProductSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def _display_variant(self, obj):
+        return min(obj.public_variants, key=lambda variant: (variant.stock_qty <= 0, variant.price, variant.pk), default=None)
+
     def get_price(self, obj):
-        prices = [variant.price for variant in obj.public_variants]
-        return format(min(prices), ".2f") if prices else None
+        variant = self._display_variant(obj)
+        return format(variant.price, ".2f") if variant else None
+
+    def get_compare_at_price(self, obj):
+        variant = self._display_variant(obj)
+        return format(variant.compare_at_price, ".2f") if variant and variant.stock_qty > 0 and variant.compare_at_price is not None else None
+
+    def get_discount_percent(self, obj):
+        variant = self._display_variant(obj)
+        return discount_percent(variant) if variant and variant.stock_qty > 0 else None
 
     def get_stock(self, obj):
         return sum(variant.stock_qty for variant in obj.public_variants)
@@ -107,3 +133,9 @@ class ProductSerializer(serializers.ModelSerializer):
             return None
         request = self.context.get("request")
         return request.build_absolute_uri(image.url) if request else image.url
+
+
+class ProductCardSerializer(ProductSerializer):
+    class Meta(ProductSerializer.Meta):
+        fields = ("id", "name", "price", "image", "stock", "compare_at_price", "discount_percent")
+        read_only_fields = fields

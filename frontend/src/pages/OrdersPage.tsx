@@ -23,14 +23,14 @@ export default function OrdersPage() {
     }, [attempt])
 
     return (
-        <main className="cart-page">
-            <h1>{ru ? 'Мои заказы' : 'Buyurtmalarim'}</h1>
-            <Link to="/">{ru ? 'К каталогу' : 'Katalogga'}</Link>
-            {failed ? <div>
+        <main className="cart-page account-page">
+            <h1 className="store-heading">{ru ? 'Мои заказы' : 'Buyurtmalarim'}</h1>
+            <Link to="/catalog">{ru ? 'К каталогу' : 'Katalogga'}</Link>
+            {failed ? <div className="cart-page__panel">
                 <p role="alert">{ru ? 'Не удалось загрузить заказы' : 'Buyurtmalarni yuklab bo‘lmadi'}</p>
                 <button type="button" onClick={() => setAttempt((value) => value + 1)}>{ru ? 'Повторить' : 'Qayta urinish'}</button>
-            </div> : !orders ? <p role="status">{ru ? 'Загрузка…' : 'Yuklanmoqda…'}</p> : !orders.length
-                ? <p>{ru ? 'Заказов пока нет' : 'Hozircha buyurtmalar yo‘q'}</p>
+            </div> : !orders ? <p className="cart-page__panel" role="status">{ru ? 'Загрузка…' : 'Yuklanmoqda…'}</p> : !orders.length
+                ? <p className="cart-page__panel">{ru ? 'Заказов пока нет' : 'Hozircha buyurtmalar yo‘q'}</p>
                 : orders.map((order) => <OrderSummary key={order.number} order={order} language={language} />)}
         </main>
     )

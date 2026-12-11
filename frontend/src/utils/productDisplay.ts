@@ -45,3 +45,10 @@ export const priceToMinor = (price: string): bigint => {
     const [whole, fraction = ''] = price.split('.')
     return BigInt(whole + fraction.padEnd(2, '0'))
 }
+
+export const colorSwatches = new Map([
+    ['white', '#ffffff'], ['black', '#1d232b'], ['gray', '#747d89'],
+    ['red', '#c93643'], ['blue', '#326bd4'], ['green', '#2d805b'],
+    ['beige', '#dfc9a8'], ['brown', '#805138'], ['pink', '#ec9ebd'],
+    ['yellow', '#f3ca45'], ['orange', '#ed8738'], ['purple', '#8055aa'],
+])

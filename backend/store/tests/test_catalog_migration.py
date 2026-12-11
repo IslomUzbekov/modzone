@@ -148,7 +148,7 @@ class LocalizationMigrationTests(TransactionTestCase):
 class CheckoutCompatibilityMigrationTests(TransactionTestCase):
     def test_legacy_orders_and_stock_survive_telegram_and_checkout_migrations(self):
         old = [("store", "0011_alter_productvariant_sku")]
-        new = [("store", "0014_order_events_and_notifications")]
+        new = [("store", "0015_storefront_merchandising")]
         executor = MigrationExecutor(connection)
         executor.migrate(old)
         apps = executor.loader.project_state(old).apps
@@ -180,5 +180,8 @@ class CheckoutCompatibilityMigrationTests(TransactionTestCase):
         saved_item = apps.get_model("store", "OrderItem").objects.get(pk=item.pk)
         self.assertEqual((saved_item.product_id, saved_item.price, saved_item.quantity), (product.pk, Decimal("12.00"), 1))
         self.assertIsNone(saved_item.variant_id)
-        self.assertEqual(apps.get_model("store", "ProductVariant").objects.get(pk=variant.pk).stock_qty, 5)
+        saved_variant = apps.get_model("store", "ProductVariant").objects.get(pk=variant.pk)
+        self.assertEqual(saved_variant.stock_qty, 5)
+        self.assertEqual(saved_variant.price, Decimal("12.00"))
+        self.assertIsNone(saved_variant.compare_at_price)
         self.assertFalse(apps.get_model("store", "TelegramProfile").objects.exists())

@@ -2,7 +2,7 @@
 import { Product } from '../types/product'; // ✅ Импортируем типы
 import axiosClient from './axios'; // ✅ Импортируем API-клиент
 
-interface PaginatedResponse<T> {
+export interface PaginatedResponse<T> {
     count: number
     next: string | null
     previous: string | null
@@ -10,6 +10,12 @@ interface PaginatedResponse<T> {
 }
 
 export const productApi = {
+    async list(language: 'ru' | 'uz', query: string, signal: AbortSignal): Promise<PaginatedResponse<Product>> {
+        const filters = new URLSearchParams(query)
+        filters.set('lang', language)
+        const response = await axiosClient.get<PaginatedResponse<Product>>('products/', { params: filters, signal })
+        return response.data
+    },
 
     async getAll(language: 'ru' | 'uz' = 'ru'): Promise<Product[]> {
         try {

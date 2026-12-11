@@ -26,6 +26,7 @@ from store.models import TelegramLoginProof, TelegramProfile
 
 ISSUER = "https://oauth.telegram.org"
 MAX_AGE = 300
+RETURN_ROUTES = frozenset({"/checkout", "/orders", "/profile", "/notifications"})
 jwks = jwt.PyJWKClient(f"{ISSUER}/.well-known/jwks.json", timeout=5)
 
 
@@ -166,9 +167,15 @@ def sign_out(request):
 def oidc_start(request):
     if not _oidc_configured():
         return JsonResponse({"code": "unconfigured"}, status=503)
+    try:
+        body = json.loads(request.body) if request.body else {}
+    except ValueError:
+        return JsonResponse({"code": "invalid_request"}, status=400)
+    requested = body.get("return_to") if isinstance(body, dict) else None
+    destination = requested if isinstance(requested, str) and requested in RETURN_ROUTES else "/checkout"
     flow = {
         "state": secrets.token_urlsafe(32), "nonce": secrets.token_urlsafe(32),
-        "verifier": secrets.token_urlsafe(48), "started": int(time.time()),
+        "verifier": secrets.token_urlsafe(48), "started": int(time.time()), "return_to": destination,
     }
     request.session["telegram_oidc"] = flow
     challenge = urlsafe_b64encode(hashlib.sha256(flow["verifier"].encode()).digest()).decode().rstrip("=")
@@ -224,11 +231,14 @@ def oidc_callback(request):
     ):
         return HttpResponseRedirect("/checkout?login=failed")
     request.session.pop("telegram_oidc", None)
+    destination = flow.get("return_to", "/checkout")
+    if destination not in RETURN_ROUTES:
+        destination = "/checkout"
     try:
         claims = validate_id_token(exchange_code(code, flow["verifier"]), flow["nonce"])
         with transaction.atomic():
             profile = _profile(request, telegram_id(claims.get("id")), claims.get("name"), subject=claims["sub"])
     except (IntegrityError, ValueError, TypeError, KeyError, OSError, jwt.PyJWTError):
-        return HttpResponseRedirect("/checkout?login=failed")
+        return HttpResponseRedirect(destination + "?login=failed")
     login(request, profile.user, backend="django.contrib.auth.backends.ModelBackend")
-    return HttpResponseRedirect("/checkout")
+    return HttpResponseRedirect(destination)
