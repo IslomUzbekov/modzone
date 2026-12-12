@@ -46,9 +46,31 @@ export const priceToMinor = (price: string): bigint => {
     return BigInt(whole + fraction.padEnd(2, '0'))
 }
 
-export const colorSwatches = new Map([
+const colorSwatches = new Map([
     ['white', '#ffffff'], ['black', '#1d232b'], ['gray', '#747d89'],
     ['red', '#c93643'], ['blue', '#326bd4'], ['green', '#2d805b'],
     ['beige', '#dfc9a8'], ['brown', '#805138'], ['pink', '#ec9ebd'],
     ['yellow', '#f3ca45'], ['orange', '#ed8738'], ['purple', '#8055aa'],
 ])
+
+const commonColors = {
+    white: ['Белый', 'Oq'], black: ['Чёрный', 'Qora'], gray: ['Серый', 'Kulrang'],
+    beige: ['Бежевый', 'Bej'], brown: ['Коричневый', 'Jigarrang'], blue: ['Синий', 'Ko‘k'],
+    red: ['Красный', 'Qizil'], green: ['Зелёный', 'Yashil'], pink: ['Розовый', 'Pushti'],
+    yellow: ['Жёлтый', 'Sariq'], orange: ['Оранжевый', 'To‘q sariq'], purple: ['Фиолетовый', 'Binafsha'],
+} as const
+
+const aliasKey = (value: string) => normalizeColor(value).replace(/[‘’ʻʼ]/g, "'").replace(/ё/g, 'е')
+type CommonColor = keyof typeof commonColors
+const aliases = new Map<string, CommonColor>([['grey', 'gray'], ['silver gray', 'gray']])
+for (const key of Object.keys(commonColors) as CommonColor[]) {
+    aliases.set(key, key)
+    commonColors[key].forEach((label) => aliases.set(aliasKey(label), key))
+}
+
+export const localizedColor = (label: string, language: Language, key = label): string => {
+    const color = aliases.get(aliasKey(key)) ?? aliases.get(aliasKey(label))
+    return color ? commonColors[color][language === 'ru' ? 0 : 1] : label.trim() || key.trim()
+}
+
+export const colorSwatch = (key: string) => colorSwatches.get(aliases.get(aliasKey(key)) ?? '')

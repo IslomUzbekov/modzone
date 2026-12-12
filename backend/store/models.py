@@ -11,6 +11,8 @@ from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from .storefront_themes import StorefrontTheme
+
 
 def normalize_color(value):
     """One comparison key for legacy variant text and image color tags."""
@@ -575,6 +577,9 @@ class StorefrontBrand(models.Model):
     logo = models.ImageField("Логотип", upload_to="storefront/branding/", blank=True)
     tagline = models.CharField("Подзаголовок RU", max_length=150, blank=True)
     tagline_uz = models.CharField("Подзаголовок UZ", max_length=150, blank=True)
+    theme_id = models.CharField(
+        "Тема витрины", max_length=16, choices=StorefrontTheme.choices, default=StorefrontTheme.ESSENTIAL,
+    )
     primary = models.CharField(
         "Основной цвет", max_length=7, default="#24392e",
         validators=[RegexValidator(r"\A#[0-9A-Fa-f]{6}\Z")],
@@ -591,7 +596,10 @@ class StorefrontBrand(models.Model):
     class Meta:
         verbose_name = "Оформление витрины"
         verbose_name_plural = "Оформление витрины"
-        constraints = [models.CheckConstraint(condition=models.Q(pk=1), name="single_storefront_brand")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(pk=1), name="single_storefront_brand"),
+            models.CheckConstraint(condition=models.Q(theme_id__in=StorefrontTheme.values), name="valid_storefront_theme"),
+        ]
 
     def __str__(self):
         return self.name

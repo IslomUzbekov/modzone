@@ -24,7 +24,7 @@ export default function RequireLogin({ children }: { children: ReactNode }) {
                 {(error || params.get('login') === 'failed') && (
                     <p role="alert">{ru ? 'Не удалось войти через Telegram' : 'Telegram orqali kirib bo‘lmadi'}</p>
                 )}
-                {session?.oidc_available
+                {session?.oidc_available && !window.Telegram?.WebApp?.initData
                     ? <button className="store-action" type="button" onClick={() => browserLogin(pathname)}>{ru ? 'Войти через Telegram' : 'Telegram orqali kirish'}</button>
                     : <p>{ru ? 'Откройте магазин в Telegram' : 'Do‘konni Telegram orqali oching'}</p>}
                 {error && <button type="button" onClick={retry}>{ru ? 'Повторить вход' : 'Qayta urinish'}</button>}

@@ -10,7 +10,7 @@ export interface CollectionSection {
 }
 
 export interface StorefrontData {
-    brand: { name: string; tagline: string; logo: string | null; primary: string; accent: string }
+    brand: { name: string; tagline: string; logo: string | null; theme_id?: string }
     categories: { id: number; name: string; image: string | null }[]
     promotions: { id: number; title: string; subtitle: string; image: string; link: string }[]
     collections: CollectionSection[]

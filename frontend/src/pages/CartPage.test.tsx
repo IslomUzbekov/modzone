@@ -54,6 +54,7 @@ test('refreshes once per product and updates exact totals, quantity and persiste
     const page = open()
     await screen.findAllByRole('link', { name: 'Рубашка' })
     expect(getById).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Белый · S')).toBeInTheDocument()
     expect(total()).toHaveTextContent('24,31 сум')
     expect(row(11).getByRole('button', { name: 'Увеличить количество' })).toBeDisabled()
     fireEvent.click(row(10).getByRole('button', { name: 'Увеличить количество' }))
@@ -104,6 +105,7 @@ test('retries API failures, marks zero stock and recovers from corrupted storage
     fireEvent.click(button('Повторить'))
     expect(await screen.findByText('Нет в наличии')).toBeInTheDocument()
     expect(total()).toHaveTextContent('—')
+    expect(button('Оформить заказ')).toBeDisabled()
     expect(saved()).toEqual([line(10, 2)])
 })
 

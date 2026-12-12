@@ -10,7 +10,7 @@ import { useCart } from '../contexts/CartContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
 import { ShopperOrder } from '../types/shopperOrder'
-import { formatMinorPrice, formatProductPrice, priceToMinor } from '../utils/productDisplay'
+import { formatMinorPrice, formatProductPrice, localizedColor, priceToMinor } from '../utils/productDisplay'
 
 interface Options {
     pickup: string | null
@@ -22,6 +22,11 @@ interface CheckoutAttempt {
     cart: string
     key: string
     language: 'ru' | 'uz'
+}
+
+function focusOrderConfirmation(heading: HTMLHeadingElement | null) {
+    heading?.scrollIntoView?.({ block: 'start' })
+    heading?.focus({ preventScroll: true })
 }
 
 const attemptStorageKey = 'modzone_checkout_attempt'
@@ -52,7 +57,7 @@ const words = {
         loading: 'Проверяем корзину…', loadError: 'Не удалось проверить товары или условия доставки',
         retry: 'Повторить', unavailable: 'Проверьте наличие и количество товаров в корзине',
         noFulfillment: 'Продавец пока не настроил доставку или самовывоз',
-        name: 'Имя', phone: 'Телефон', address: 'Адрес', comment: 'Комментарий', optional: 'необязательно',
+        customer: 'Контактные данные', summary: 'Состав заказа', name: 'Имя', phone: 'Телефон', address: 'Адрес', comment: 'Комментарий', optional: 'необязательно',
         fulfillment: 'Получение', pickup: 'Самовывоз', delivery: 'Доставка', zone: 'Адрес в указанной зоне:',
         quote: 'Стоимость доставки уточнит продавец', free: 'Бесплатно', subtotal: 'Товары',
         fee: 'Стоимость доставки', total: 'Итого', payment: 'Оплата', cash: 'При получении',
@@ -66,7 +71,7 @@ const words = {
         loading: 'Savat tekshirilmoqda…', loadError: 'Mahsulotlar yoki yetkazish shartlarini tekshirib bo‘lmadi',
         retry: 'Qayta urinish', unavailable: 'Savatdagi mahsulotlar qoldig‘i va miqdorini tekshiring',
         noFulfillment: 'Sotuvchi yetkazish yoki olib ketishni hali sozlamagan',
-        name: 'Ism', phone: 'Telefon', address: 'Manzil', comment: 'Izoh', optional: 'ixtiyoriy',
+        customer: 'Bog‘lanish ma’lumotlari', summary: 'Buyurtma tarkibi', name: 'Ism', phone: 'Telefon', address: 'Manzil', comment: 'Izoh', optional: 'ixtiyoriy',
         fulfillment: 'Olish usuli', pickup: 'Olib ketish', delivery: 'Yetkazish', zone: 'Manzil ko‘rsatilgan hududda:',
         quote: 'Yetkazish narxini sotuvchi tasdiqlaydi', free: 'Bepul', subtotal: 'Mahsulotlar',
         fee: 'Yetkazish narxi', total: 'Jami', payment: 'To‘lov', cash: 'Olganda to‘lash',
@@ -183,11 +188,22 @@ export default function CheckoutPage() {
     }
 
     return (
-        <main className="cart-page checkout-page">
-            {order && <div className="account-icon"><Icon name="check" size={28} /></div>}
-            <h1 className="store-heading">{order ? text.accepted : text.title}</h1>
-            <p><Link to="/cart">{text.back}</Link> · <Link to="/orders">{text.history}</Link></p>
-            {order ? <OrderSummary order={order} language={language} /> : !lines.length ? (
+        <main className={order ? 'cart-page account-page checkout-page' : 'cart-page checkout-page'}>
+            {order ? <header className="order-confirmation">
+                <div className="account-icon"><Icon name="check" size={26} /></div>
+                <h1 className="store-heading" tabIndex={-1} ref={focusOrderConfirmation}>{text.accepted}</h1>
+                <p>{language === 'ru' ? 'Статус заказа можно посмотреть в профиле.' : 'Buyurtma holatini profilda kuzatishingiz mumkin.'}</p>
+            </header> : <>
+                <h1 className="store-heading">{text.title}</h1>
+                <Link className="store-text-action" to="/cart"><Icon name="left" size={16} />{text.back}</Link>
+            </>}
+            {order ? <>
+                <OrderSummary order={order} language={language} />
+                <div className="order-actions">
+                    <Link className="store-action" to="/orders">{text.history}</Link>
+                    <Link className="store-secondary" to="/catalog">{language === 'ru' ? 'Продолжить покупки' : 'Xaridni davom ettirish'}</Link>
+                </div>
+            </> : !lines.length ? (
                 <p>{text.unavailable}</p>
             ) : loadError && !state ? (
                 <div className="cart-page__panel">
@@ -197,6 +213,7 @@ export default function CheckoutPage() {
             ) : !state ? <p role="status">{text.loading}</p> : (
                 <form className="checkout-form checkout-layout" onSubmit={submit}>
                     <aside className="cart-page__panel checkout-overview">
+                    <h2>{text.summary}</h2>
                     {loadError ? <div>
                         <p role="alert">{text.loadError}</p>
                         <button type="button" onClick={() => setReload((value) => value + 1)}>{text.retry}</button>
@@ -204,7 +221,7 @@ export default function CheckoutPage() {
                     <ul>
                         {entries.map(({ line, product, variant }) => <li key={line.variantId}>
                             {product?.name ?? '#' + line.productId}
-                            {variant ? [variant.color, variant.size].filter(Boolean).map((value) => ' · ' + value).join('') : ''}
+                            {variant ? [localizedColor(variant.color, language, variant.color_key), variant.size].filter(Boolean).map((value) => ' · ' + value).join('') : ''}
                             {' × '}{line.quantity}
                             {variant && <div><PriceDisplay price={variant.price} previous={variant.compare_at_price}
                                 percent={variant.discount_percent} language={language} /></div>}
@@ -216,8 +233,11 @@ export default function CheckoutPage() {
                     </aside>
                     <div className="cart-page__panel checkout-fields">
                     <fieldset disabled={placing}>
-                        <label>{text.name}<input required name="name" autoComplete="name" maxLength={150} defaultValue={session?.user?.name} /></label>
-                        <label>{text.phone}<input required name="phone" type="tel" autoComplete="tel" maxLength={32} /></label>
+                        <fieldset className="checkout-options">
+                            <legend>{text.customer}</legend>
+                            <label>{text.name}<input required name="name" autoComplete="name" maxLength={150} defaultValue={session?.user?.name} /></label>
+                            <label>{text.phone}<input required name="phone" type="tel" autoComplete="tel" maxLength={32} /></label>
+                        </fieldset>
                         <fieldset className="checkout-options">
                             <legend>{text.fulfillment}</legend>
                             {state.options.pickup && <label className="checkout-option"><Icon name="pin" />
@@ -235,11 +255,8 @@ export default function CheckoutPage() {
                                     <input key={offer.zone} required name="zone" type="checkbox" /> {text.zone} {offer.zone}
                                 </label>}
                                 {offer.fee === null && offer.zone && <p>{offer.zone}</p>}
-                                <p>{text.fee}: {offer.fee === null ? text.quote
-                                    : priceToMinor(offer.fee) === BigInt(0) ? text.free : formatProductPrice(offer.fee, language)}</p>
                             </>
                         )}
-                        {ready && confirmedFee != null && <p className="checkout-total">{text.total}: {formatMinorPrice(subtotal + priceToMinor(confirmedFee), language)}</p>}
                         <fieldset className="checkout-options">
                             <legend>{text.payment}</legend>
                             {state.options.payments.map((method) => <label key={method} className="checkout-option"><Icon name="receipt" />
@@ -248,6 +265,13 @@ export default function CheckoutPage() {
                         </fieldset>
                         <label>{text.comment} ({text.optional})<textarea name="comment" maxLength={500} /></label>
                     </fieldset>
+                    {(offer || (ready && confirmedFee != null)) && <div className="checkout-breakdown">
+                        {offer && <p>{text.fee}: {offer.fee === null ? text.quote
+                            : priceToMinor(offer.fee) === BigInt(0) ? text.free : formatProductPrice(offer.fee, language)}</p>}
+                        {ready && confirmedFee != null && <p className="checkout-total">
+                            {text.total}: {formatMinorPrice(subtotal + priceToMinor(confirmedFee), language)}
+                        </p>}
+                    </div>}
                     {issue && <p role="alert">{text[issue]}</p>}
                     {issue === 'changed' && <button type="button" onClick={() => { setIssue(undefined); setReload((value) => value + 1) }}>{text.retry}</button>}
                     <button className="store-action" type="submit" disabled={!canSubmit || placing}>{placing ? text.submitting : text.submit}</button>

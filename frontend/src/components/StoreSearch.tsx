@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { productApi } from '../api/productApi'
 import { useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
 import Icon from './Icon'
+import ProductList from './ProductList'
 import StoreDialog from './StoreDialog'
 
 export default function StoreSearch({ close }: { close: () => void }) {
@@ -57,9 +58,9 @@ export default function StoreSearch({ close }: { close: () => void }) {
                     ? <p role="status">{ru ? 'Поиск недоступен. Попробуйте открыть каталог.' : 'Qidiruv ishlamadi. Katalogni ochib ko‘ring.'}</p>
                     : preview.items.length === 0
                         ? <p role="status">{ru ? 'Товары не найдены' : 'Mahsulotlar topilmadi'}</p>
-                        : <ul className="store-search__results">{preview.items.map((item) => <li key={item.id}>
-                            <Link onClick={close} to={'/product/' + item.id} state={{ from: location.pathname + location.search }}>{item.name}<Icon name="right" size={16} /></Link>
-                        </li>)}</ul>)}
+                        : <div className="store-search__results">
+                            <ProductList products={preview.items} language={language} layout="preview" onSelect={close} />
+                        </div>)}
         </StoreDialog>
     )
 }

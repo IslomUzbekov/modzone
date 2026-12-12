@@ -38,6 +38,22 @@ class StorefrontTests(TestCase):
     def setUp(self):
         self.client = APIClient()
 
+    def test_theme_defaults_to_essential_and_persists_seller_selection(self):
+        from store.admin import StorefrontBrandForm
+
+        self.assertEqual(self.client.get("/api/storefront/").json()["brand"]["theme_id"], "essential")
+        brand = StorefrontBrand.objects.create(name="Theme fixture")
+        fields = {"name": brand.name, "theme_id": "urban", "show_new": True, "show_deals": True}
+        form = StorefrontBrandForm(fields, instance=brand)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        brand.refresh_from_db()
+        self.assertEqual(brand.theme_id, "urban")
+        self.assertEqual(self.client.get("/api/storefront/?lang=uz").json()["brand"]["theme_id"], "urban")
+        self.assertFalse(StorefrontBrandForm({**fields, "theme_id": "custom"}, instance=brand).is_valid())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            StorefrontBrand.objects.filter(pk=brand.pk).update(theme_id="custom")
+
     def test_promotions_brand_and_collection_visibility(self):
         StorefrontBrand.objects.create(name="Fixture", tagline="RU", tagline_uz="UZ", show_new=False)
         now = timezone.now()
@@ -85,6 +101,19 @@ class StorefrontTests(TestCase):
             self.discount.save()
         with self.assertRaises(IntegrityError), transaction.atomic():
             ProductVariant.objects.filter(pk=self.discount.pk).update(compare_at_price=1)
+
+    def test_category_filter_includes_public_products_in_descendants(self):
+        child = Category.objects.create(name="Shirts", slug="shirts", parent=self.category)
+        leaf = Category.objects.create(name="T-shirts", slug="t-shirts", parent=child)
+        striped = Product.objects.create(name="Stripe tee", category=leaf, is_published=True)
+        Product.objects.create(name="Private tee", category=leaf)
+        ProductVariant.objects.create(product=striped, sku="STRIPE-TEE", price=100, stock_qty=2)
+        results = self.client.get(f"/api/products/?category={self.category.pk}").json()["results"]
+        self.assertEqual({item["id"] for item in results}, {self.product.pk, self.sold_out.pk, striped.pk})
+        for category in (child, leaf):
+            results = self.client.get(f"/api/products/?category={category.pk}").json()["results"]
+            self.assertEqual([item["id"] for item in results], [striped.pk])
+        self.assertEqual(self.client.get(f"/api/products/?category={child.pk}&search=Stripe").json()["count"], 1)
 
     def test_filters_match_same_variant_and_search_before_pagination(self):
         for n in range(21):

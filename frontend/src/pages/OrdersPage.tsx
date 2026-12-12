@@ -25,7 +25,7 @@ export default function OrdersPage() {
     return (
         <main className="cart-page account-page">
             <h1 className="store-heading">{ru ? 'Мои заказы' : 'Buyurtmalarim'}</h1>
-            <Link to="/catalog">{ru ? 'К каталогу' : 'Katalogga'}</Link>
+            <Link className="store-text-action" to="/profile">{ru ? 'К профилю' : 'Profilga qaytish'}</Link>
             {failed ? <div className="cart-page__panel">
                 <p role="alert">{ru ? 'Не удалось загрузить заказы' : 'Buyurtmalarni yuklab bo‘lmadi'}</p>
                 <button type="button" onClick={() => setAttempt((value) => value + 1)}>{ru ? 'Повторить' : 'Qayta urinish'}</button>

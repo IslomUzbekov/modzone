@@ -8,11 +8,13 @@ export default function PriceDisplay({ price, previous, percent, language }: {
     language: Language
 }) {
     const ru = language === 'ru'
-    if (price === null) return <span className="price-display__muted">{ru ? 'Цена не указана' : 'Narx ko‘rsatilmagan'}</span>
+    if (price === null) return <span className="price-display">
+        <span className="price-display__current price-display__muted">{ru ? 'Цена не указана' : 'Narx ko‘rsatilmagan'}</span>
+    </span>
     const discounted = Boolean(previous && priceToMinor(previous) > priceToMinor(price))
     return (
         <span className="price-display">
-            <span>{formatProductPrice(price, language)}</span>
+            <span className="price-display__current">{formatProductPrice(price, language)}</span>
             {discounted && previous && <del className="price-display__muted"
                 aria-label={(ru ? 'Прежняя цена: ' : 'Avvalgi narx: ') + formatProductPrice(previous, language)}>
                 {formatProductPrice(previous, language)}

@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon'
+import CategoryIcon from '../components/CategoryIcon'
 import StoreDialog from '../components/StoreDialog'
+import { localizedColor } from '../utils/productDisplay'
 import ProductList from '../components/ProductList'
 import { useLanguage } from '../contexts/LanguageContext'
 import { productApi, PaginatedResponse } from '../api/productApi'
@@ -9,14 +11,14 @@ import { Product } from '../types/product'
 import './Discovery.css'
 
 interface Options {
-    categories: { id: number; name: string; parent: number | null }[]
+    categories: { id: number; name: string; parent: number | null; slug?: string }[]
     collections: { id: number; title: string }[]
     colors: { value: string; label: string }[]
     sizes: string[]
 }
 
 const emptyOptions: Options = { categories: [], collections: [], colors: [], sizes: [] }
-const filterNames = ['category', 'collection', 'color', 'size', 'min_price', 'max_price', 'availability', 'deals'] as const
+const filterNames = ['collection', 'color', 'size', 'min_price', 'max_price', 'availability', 'deals'] as const
 
 export default function CatalogPage() {
     const { language } = useLanguage()
@@ -32,14 +34,15 @@ export default function CatalogPage() {
     const ru = language === 'ru'
     const path = new URLSearchParams(search)
     if (id) path.set('category', id)
+    if (!path.has('ordering')) path.set('ordering', 'newest')
     const query = path.toString()
     const key = [language, query, attempt].join('|')
     const data = state?.key === key ? state.data : undefined
     const error = state?.key === key && state.error
     const selectedCategory = options.categories.find((category) => String(category.id) === path.get('category'))
     const collection = options.collections.find((item) => String(item.id) === path.get('collection'))
-    const heading = collection?.title ?? selectedCategory?.name ?? (path.get('deals') === 'true'
-        ? (ru ? 'Скидки' : 'Chegirmalar') : (ru ? 'Каталог товаров' : 'Mahsulotlar katalogi'))
+    const heading = ru ? 'Каталог товаров' : 'Mahsulotlar katalogi'
+    const contextName = collection?.title ?? (path.get('deals') === 'true' ? (ru ? 'Скидки' : 'Chegirmalar') : undefined)
 
     useEffect(() => {
         const controller = new AbortController()
@@ -94,19 +97,21 @@ export default function CatalogPage() {
     const page = Number(path.get('page') || 1)
     const defaultValue = (name: string) => path.get(name) ?? ''
     const active = filterNames.filter((name) => path.has(name))
+    const categoryTitle = ru ? 'Категории' : 'Kategoriyalar'
+    const allProducts = ru ? 'Все товары' : 'Barcha mahsulotlar'
+    const openedCategory = defaultValue('category')
     const filtersTitle = ru ? 'Фильтры' : 'Filtrlar'
     const sortTitle = ru ? 'Сортировка' : 'Saralash'
     const closeLabel = ru ? 'Закрыть панель' : 'Panelni yopish'
     const sortOptions = [
-        ['', ru ? 'По умолчанию' : 'Odatiy'],
         ['newest', ru ? 'Сначала новые' : 'Avval yangilari'],
         ['price', ru ? 'Дешевле' : 'Arzonroq'],
         ['-price', ru ? 'Дороже' : 'Qimmatroq'],
     ]
     const activeLabels = {
-        category: selectedCategory?.name ?? defaultValue('category'),
         collection: collection?.title ?? defaultValue('collection'),
-        color: options.colors.find(({ value }) => value === defaultValue('color'))?.label ?? defaultValue('color'),
+        color: localizedColor(options.colors.find(({ value }) => value === defaultValue('color'))?.label
+            ?? defaultValue('color'), language, defaultValue('color')),
         size: defaultValue('size'),
         min_price: (ru ? 'От ' : 'Dan ') + defaultValue('min_price') + ' UZS',
         max_price: (ru ? 'До ' : 'Gacha ') + defaultValue('max_price') + ' UZS',
@@ -114,28 +119,73 @@ export default function CatalogPage() {
             : (ru ? 'Нет в наличии' : 'Sotuvda yo‘q'),
         deals: ru ? 'Со скидкой' : 'Chegirmali',
     }
-    const categoryValues = new Set(options.categories.map(({ id }) => String(id)))
+    const categoriesByParent = new Map<number | null, Options['categories']>()
+    for (const category of options.categories) {
+        const siblings = categoriesByParent.get(category.parent) ?? []
+        siblings.push(category)
+        categoriesByParent.set(category.parent, siblings)
+    }
+
+    function selectCategory(value: string) {
+        if (value) path.set('category', value)
+        else path.delete('category')
+        update(path)
+    }
+
+    const primary = categoriesByParent.get(null) ?? []
+    const byId = new Map(options.categories.map((category) => [category.id, category]))
+    let selectedRoot = selectedCategory
+    const seen = new Set<number>()
+    while (selectedRoot?.parent != null && !seen.has(selectedRoot.id)) {
+        seen.add(selectedRoot.id)
+        selectedRoot = byId.get(selectedRoot.parent)
+    }
+    const subcategories = selectedRoot ? categoriesByParent.get(selectedRoot.id) ?? [] : []
+    const branch: Options['categories'] = []
+    let activeChild = selectedCategory
+    while (activeChild && activeChild.id !== selectedRoot?.id && !branch.includes(activeChild)) {
+        branch.unshift(activeChild)
+        activeChild = activeChild.parent === null ? undefined : byId.get(activeChild.parent)
+    }
+    const levels = [subcategories, ...branch.map(({ id }) => categoriesByParent.get(id) ?? [])]
 
     return (
         <main className="store-frame catalog-page">
             <header className="catalog-heading">
                 <h1 className="store-heading">{heading}</h1>
-                {data && <p>{ru ? 'Найдено' : 'Topildi'}: {data.count}</p>}
+                {contextName && <p>{contextName}</p>}
             </header>
-            <div className="catalog-toolbar">
-                <div className="catalog-shortcuts" aria-label={ru ? 'Категории' : 'Kategoriyalar'}>
-                    {options.categories.filter((item) => item.parent === null && String(item.id) !== defaultValue('category')).slice(0, 8).map((item) =>
-                        <button type="button" key={item.id} className="store-chip" onClick={() => {
-                            path.set('category', String(item.id))
-                            update(path)
-                        }}>{item.name}</button>)}
-                </div>
-                <div className="catalog-tools">
-                    <button type="button" className="store-chip" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); setPanel('filters') }}>
-                        <Icon name="filters" size={18} />{filtersTitle}{active.length > 0 && ' (' + active.length + ')'}
+            <nav className="catalog-primary" aria-label={categoryTitle}>
+                <button className="store-chip" type="button" aria-pressed={!openedCategory}
+                    onClick={() => selectCategory('')}>{allProducts}</button>
+                {primary.map(({ id, name }) => <button className="store-chip" type="button" key={id}
+                    aria-pressed={selectedRoot?.id === id} onClick={() => selectCategory(String(id))}>{name}</button>)}
+            </nav>
+            {optionsError && <p role="alert">{ru ? 'Категории недоступны' : 'Kategoriyalar yuklanmadi'}{' '}
+                <button className="store-secondary" type="button" onClick={() => setOptionsAttempt((value) => value + 1)}>
+                    {ru ? 'Повторить' : 'Qayta urinish'}
+                </button></p>}
+            {levels.filter((level) => level.length > 0).map((level) => <ul className="catalog-subcategories" key={level[0].parent}>
+                {level.map(({ id, name, slug }) => <li key={id}>
+                    <button type="button" aria-pressed={openedCategory === String(id)} onClick={() => selectCategory(String(id))}>
+                        <CategoryIcon slug={slug} />
+                        <span>{name}</span>
                     </button>
-                    <button type="button" className="store-icon-button" aria-label={sortTitle} title={sortTitle} aria-haspopup="dialog"
-                        onClick={(event) => { event.currentTarget.focus(); setPanel('sort') }}><Icon name="sort" size={19} /></button>
+                </li>)}
+            </ul>)}
+            <div className="catalog-controls">
+                <div className="catalog-toolbar">
+                    <button type="button" className="store-secondary catalog-tool" aria-haspopup="dialog"
+                        aria-label={active.length ? filtersTitle + ' (' + active.length + ')' : filtersTitle}
+                        onClick={(event) => { event.currentTarget.focus(); setPanel('filters') }}>
+                        <Icon name="filters" size={18} />{filtersTitle}
+                        {active.length > 0 && <span className="catalog-tool__count" aria-hidden="true">{active.length}</span>}
+                    </button>
+                    <button type="button" className="store-secondary catalog-tool" aria-haspopup="dialog"
+                        onClick={(event) => { event.currentTarget.focus(); setPanel('sort') }}>
+                        <Icon name="sort" size={18} />{sortTitle}
+                        {defaultValue('ordering') !== 'newest' && <span className="catalog-tool__sort-active" aria-hidden="true" />}
+                    </button>
                 </div>
             </div>
             {(active.length > 0 || path.has('search')) && <div className="catalog-active">
@@ -145,14 +195,15 @@ export default function CatalogPage() {
                         onClick={() => { path.delete(name); update(path) }}>{label}<Icon name="close" size={15} /></button>
                 })}
             </div>}
+            {data && <p className="catalog-count" role="status">{ru ? 'Найдено' : 'Topildi'}: {data.count}</p>}
             {panel === 'sort' && <StoreDialog title={sortTitle} closeLabel={closeLabel} onClose={() => setPanel(undefined)}>
                 <div className="catalog-sort">
-                    {sortOptions.map(([value, label]) => <button type="button" key={value} className="store-chip"
+                    {sortOptions.map(([value, label]) => <button type="button" key={value} className="store-list-action"
                         aria-pressed={value === defaultValue('ordering')} onClick={() => {
                             if (value) path.set('ordering', value)
                             else path.delete('ordering')
                             update(path)
-                        }}>{label}</button>)}
+                        }}><span>{label}</span>{value === defaultValue('ordering') && <Icon name="check" size={17} />}</button>)}
                 </div>
             </StoreDialog>}
             {panel === 'filters' && <StoreDialog title={filtersTitle} closeLabel={closeLabel} onClose={() => setPanel(undefined)}>
@@ -164,17 +215,6 @@ export default function CatalogPage() {
                         </button>
                     </p>}
                     <div className="catalog-filters__grid">
-                        <label>{ru ? 'Категория' : 'Kategoriya'}
-                            <select name="category" defaultValue={defaultValue('category')} key={options.categories.length}>
-                                <option value="">{ru ? 'Все категории' : 'Barcha kategoriyalar'}</option>
-                                {defaultValue('category') && !categoryValues.has(defaultValue('category')) && (
-                                    <option value={defaultValue('category')}>{defaultValue('category')}</option>
-                                )}
-                                {options.categories.map((item) => <option key={item.id} value={item.id}>
-                                    {item.parent ? '– ' : ''}{item.name}
-                                </option>)}
-                            </select>
-                        </label>
                         {Boolean(options.collections.length) && <label>{ru ? 'Подборка' : 'To‘plam'}
                             <select name="collection" defaultValue={defaultValue('collection')}>
                                 <option value="">{ru ? 'Все подборки' : 'Barcha to‘plamlar'}</option>
@@ -185,9 +225,9 @@ export default function CatalogPage() {
                             <select name="color" defaultValue={defaultValue('color')} key={options.colors.length}>
                                 <option value="">{ru ? 'Все цвета' : 'Barcha ranglar'}</option>
                                 {defaultValue('color') && !options.colors.some(({ value }) => value === defaultValue('color')) && (
-                                    <option value={defaultValue('color')}>{defaultValue('color')}</option>
+                                    <option value={defaultValue('color')}>{localizedColor(defaultValue('color'), language)}</option>
                                 )}
-                                {options.colors.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                                {options.colors.map(({ value, label }) => <option key={value} value={value}>{localizedColor(label, language, value)}</option>)}
                             </select>
                         </label>
                         <label>{ru ? 'Размер' : 'O‘lcham'}
@@ -218,7 +258,7 @@ export default function CatalogPage() {
                         </label>
                     </div>
                     <div className="catalog-filter-actions">
-                        <button className="store-chip" type="button" onClick={() => {
+                        <button className="store-secondary" type="button" onClick={() => {
                             filterNames.forEach((name) => path.delete(name))
                             update(path)
                         }}>{ru ? 'Сбросить' : 'Tozalash'}</button>

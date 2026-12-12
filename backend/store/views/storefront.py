@@ -120,7 +120,7 @@ def storefront(request):
     return Response({
         "brand": {
             "name": brand.name, "logo": _public_image(request, brand.logo), "primary": brand.primary,
-            "accent": brand.accent, "tagline": (brand.tagline_uz or brand.tagline) if language == "uz"
+            "accent": brand.accent, "theme_id": brand.theme_id, "tagline": (brand.tagline_uz or brand.tagline) if language == "uz"
             else (brand.tagline or brand.tagline_uz),
         },
         "categories": category_cards,

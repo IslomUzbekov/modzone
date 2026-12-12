@@ -5,6 +5,7 @@ export default function StoreDialog({ title, closeLabel, onClose, children }: {
     title: string; closeLabel: string; onClose: () => void; children: ReactNode
 }) {
     const label = useId()
+    const dragStart = useRef<number | undefined>(undefined)
     const dialog = useRef<HTMLDialogElement>(null)
 
     useEffect(() => {
@@ -29,10 +30,19 @@ export default function StoreDialog({ title, closeLabel, onClose, children }: {
             onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
             <div className="store-dialog__body">
                 <header className="store-dialog__header">
+                    <button type="button" className="store-dialog__handle" aria-label={closeLabel} onClick={onClose}
+                        onPointerDown={(event) => {
+                            dragStart.current = event.clientY
+                            event.currentTarget.setPointerCapture?.(event.pointerId)
+                        }}
+                        onPointerCancel={() => { dragStart.current = undefined }}
+                        onPointerUp={(event) => {
+                            if (dragStart.current !== undefined && event.clientY - dragStart.current > 45) onClose()
+                            dragStart.current = undefined
+                        }}><Icon name="close" /></button>
                     <h2 id={label}>{title}</h2>
-                    <button type="button" className="store-icon-button" aria-label={closeLabel} onClick={onClose}><Icon name="close" /></button>
                 </header>
-                {children}
+                <div className="store-dialog__content">{children}</div>
             </div>
         </dialog>
     )

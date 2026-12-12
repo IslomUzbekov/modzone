@@ -7,7 +7,7 @@ import { productApi } from '../api/productApi'
 import { CartLine, useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
-import { formatMinorPrice, normalizeColor, priceToMinor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
+import { formatMinorPrice, localizedColor, normalizeColor, priceToMinor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './CartPage.css'
 
 const messages = {
@@ -18,7 +18,7 @@ const messages = {
         lowStock: 'Недостаточно товара', fix: (count: number) => 'Уменьшить количество до ' + count,
         unit: 'За единицу', subtotal: 'Сумма', total: 'Итого', remove: 'Удалить',
         more: 'Увеличить количество', less: 'Уменьшить количество', quantity: 'Количество',
-        checkout: 'Оформить заказ', noImage: 'Нет фото',
+        checkout: 'Оформить заказ', unavailable: 'Проверьте наличие и количество', noImage: 'Нет фото',
     },
     uz: {
         title: 'Savat', catalog: 'Katalogga', empty: 'Savat bo‘sh', clear: 'Savatni tozalash',
@@ -27,7 +27,7 @@ const messages = {
         lowStock: 'Qoldiq yetarli emas', fix: (count: number) => 'Miqdorni ' + count + ' gacha kamaytirish',
         unit: 'Bir dona narxi', subtotal: 'Summa', total: 'Jami', remove: 'Olib tashlash',
         more: 'Miqdorni oshirish', less: 'Miqdorni kamaytirish', quantity: 'Miqdor',
-        checkout: 'Buyurtma berish', noImage: 'Rasm yo‘q',
+        checkout: 'Buyurtma berish', unavailable: 'Qoldiq va miqdorni tekshiring', noImage: 'Rasm yo‘q',
     },
 }
 
@@ -55,7 +55,7 @@ const CartRow = ({ entry, language }: { entry: ReturnType<typeof resolveLine>; l
     const [brokenImage, setBrokenImage] = useState<string>()
     const text = messages[language]
     const stock = variant?.stock_qty ?? 0
-    const attributes = variant ? [variant.color, variant.size].filter(Boolean).join(' · ') : ''
+    const attributes = variant ? [localizedColor(variant.color, language, variant.color_key), variant.size].filter(Boolean).join(' · ') : ''
     const photo = product ? visiblePhotos(product, normalizeColor(variant?.color_key ?? ''))[0] : undefined
     const url = productImageUrl(photo?.image ?? null)
 
@@ -73,7 +73,7 @@ const CartRow = ({ entry, language }: { entry: ReturnType<typeof resolveLine>; l
                 {variant && (
                     <>
                         {attributes && <p>{attributes}</p>}
-                        <p className="cart-page__unit">{text.unit}: <PriceDisplay price={variant.price}
+                        <p className="cart-page__unit"><span className="cart-page__unit-label">{text.unit}: </span><PriceDisplay price={variant.price}
                             previous={variant.compare_at_price} percent={variant.discount_percent} language={language} /></p>
                     </>
                 )}
@@ -136,8 +136,7 @@ const CartPage = () => {
         <main className="cart-page shopping-bag">
             <header className="cart-page__header">
                 <h1 className="store-heading">{text.title}</h1>
-                {lines.length > 0 && <Link to="/catalog">{text.catalog}</Link>}
-                {lines.length > 0 && <button type="button" onClick={clear}>{text.clear}</button>}
+                {lines.length > 0 && <button className="cart-page__clear" type="button" onClick={clear}>{text.clear}</button>}
             </header>
             {!lines.length ? <section className="cart-page__panel cart-page__empty"><div className="account-icon"><Icon name="bag" size={30} /></div><h2>{text.empty}</h2><Link className="store-action" to="/catalog">{text.catalog}</Link></section> : !products ? (
                 <p className="cart-page__panel" role="status">{text.loading}</p>
@@ -150,19 +149,20 @@ const CartPage = () => {
                         </div>
                     )}
                     <div className="shopping-bag__layout">
-                    <ul className="cart-page__items">
-                        {entries.map((entry) => (
-                            <CartRow key={entry.line.variantId} entry={entry} language={language} />
-                        ))}
-                    </ul>
-                    <footer className="cart-page__panel">
-                        <p aria-live="polite">
-                            {text.total}: {total === undefined ? '—' : formatMinorPrice(total, language)}
-                        </p>
-                        {total !== undefined
-                            ? <Link className="store-action" to="/checkout">{text.checkout}</Link>
-                            : <button className="store-action" type="button" disabled>{text.checkout}</button>}
-                    </footer>
+                        <ul className="cart-page__items">
+                            {entries.map((entry) => (
+                                <CartRow key={entry.line.variantId} entry={entry} language={language} />
+                            ))}
+                        </ul>
+                        <footer className="cart-page__panel shopping-bag__summary">
+                            <p aria-live="polite">
+                                {text.total}: <strong>{total === undefined ? '—' : formatMinorPrice(total, language)}</strong>
+                            </p>
+                            {total !== undefined
+                                ? <Link className="store-action" to="/checkout">{text.checkout}</Link>
+                                : <button className="store-action" type="button" disabled>{text.checkout}</button>}
+                            {total === undefined && <small className="cart-page__warning" role="status">{text.unavailable}</small>}
+                        </footer>
                     </div>
                 </>
             )}

@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios'
-import { useEffect, useMemo, useState } from 'react'
+import { CSSProperties, ReactNode, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 
 import { productApi } from '../api/productApi'
@@ -8,7 +8,8 @@ import PriceDisplay from '../components/PriceDisplay'
 import { useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product, ProductVariant } from '../types/product'
-import { colorSwatches, formatMinorPrice, priceToMinor, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
+import { getTelegramApp } from '../utils/telegram'
+import { colorSwatch, formatMinorPrice, localizedColor, priceToMinor, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './ProductPage.css'
 
 const messages = {
@@ -37,10 +38,14 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
     const from: unknown = state?.from
     const back = typeof from === 'string' && /^\/(?:$|catalog(?:\?|$)|category\/\d+(?:\?|$))/.test(from) ? from : '/catalog'
     const [photoId, setPhotoId] = useState<number>()
-    const [failedUrl, setFailedUrl] = useState<string>()
+    const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+    const [aspect, setAspect] = useState<number>()
     const text = messages[language]
     const photos = useMemo(() => visiblePhotos(product, color), [product, color])
     const photo = photos.find(({ id }) => id === photoId) ?? photos[0]
+    // Reserve the thumbnail row across color changes if any color has a gallery.
+    const grouped = new Set(product.images.map(({ color }) => normalizeColor(color)))
+    const showThumbnails = photos.length > 1 || grouped.size < product.images.length
     const url = photo ? productImageUrl(photo.image) : undefined
 
     useEffect(() => {
@@ -50,19 +55,23 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
 
     return (
         <div className="product-details__gallery">
-            <Link className="store-icon-button" to={back} aria-label={language === 'ru' ? 'Вернуться в каталог' : 'Katalogga qaytish'}><Icon name="back" /></Link>
-            <Link className="store-icon-button" to="/cart" aria-label={language === 'ru' ? 'Открыть корзину' : 'Savatni ochish'}><Icon name="bag" /></Link>
-            <div className="product-details__photo">
-                {url && url !== failedUrl ? (
-                    <img src={url} alt={photo.alt || product.name} onError={() => setFailedUrl(url)} />
-                ) : <span>{text.noImage}</span>}
+            {!getTelegramApp()?.BackButton && <Link className="store-icon-button" to={back}
+                aria-label={language === 'ru' ? 'Вернуться в каталог' : 'Katalogga qaytish'}><Icon name="back" /></Link>}
+            <div className="product-details__photo" style={{ '--photo-aspect': aspect } as CSSProperties}>
+                {url && !failed.has(url) ? (
+                    <img key={url} src={url} alt={photo.alt || product.name} onLoad={({ currentTarget }) => {
+                        const { naturalWidth, naturalHeight } = currentTarget
+                        if (naturalWidth && naturalHeight) setAspect((previous) => previous ?? naturalWidth / naturalHeight)
+                    }} onError={() => setFailed((previous) => new Set(previous).add(url))} />
+                ) : <span className="product-details__photo-empty">{text.noImage}</span>}
             </div>
-            {photos.length > 1 && (
+            {showThumbnails && (
                 <div className="product-details__choices product-details__thumbnails">
                     {photos.map((item, index) => (
                         <button key={item.id} type="button" aria-label={text.photo + ' ' + (index + 1)}
-                            aria-pressed={item.id === photo.id} onClick={() => setPhotoId(item.id)}>
-                            <img src={productImageUrl(item.image)} alt="" loading="lazy" />
+                            aria-pressed={item.id === photo?.id} onClick={() => setPhotoId(item.id)}>
+                            {failed.has(productImageUrl(item.image) ?? '') ? <Icon name="info" size={17} />
+                                : <img src={productImageUrl(item.image)} alt="" loading="lazy" />}
                         </button>
                     ))}
                 </div>
@@ -70,6 +79,14 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
         </div>
     )
 }
+
+const PurchaseBar = ({ children, language }: { children: ReactNode; language: Language }) => (
+    <div className="product-details__bar">
+        {children}
+        <Link className="store-icon-button product-details__bag" to="/cart"
+            aria-label={language === 'ru' ? 'Открыть корзину' : 'Savatni ochish'}><Icon name="bag" /></Link>
+    </div>
+)
 
 const CartPurchase = ({ productId, variant, language }: {
     productId: number; variant: ProductVariant; language: Language
@@ -96,21 +113,24 @@ const CartPurchase = ({ productId, variant, language }: {
                 <span className="product-details__quantity">{count}</span>
                 <button type="button" aria-label={text.increase} disabled={count >= remaining}
                     onClick={() => updateQuantity(count + 1)} className="store-icon-button"><Icon name="plus" size={18} /></button>
+                <span className="product-details__feedback" role="status">
+                    {!remaining ? text.limit : added ? text.added : ''}
+                </span>
             </div>
-            <div className="product-details__bar">
+            <PurchaseBar language={language}>
+                {count > 0 && <div className="product-details__bar-total">
+                    <span>{language === 'ru' ? 'Сумма' : 'Summa'}</span>
+                    <strong className="product-details__bar-total-value">{formatMinorPrice(priceToMinor(variant.price) * BigInt(count), language)}</strong>
+                </div>}
                 <button className="product-details__cart store-action" type="button" disabled={!count} onClick={() => {
                     add(item, count, variant.stock_qty)
                     setQuantity(1)
                     setAdded(true)
                 }}>
-                    <Icon name="bag" size={19} />
-                    <span>{text.cart}{count > 0 && ' · ' + formatMinorPrice(priceToMinor(variant.price) * BigInt(count), language)}</span>
+                    <Icon name={added ? 'check' : 'bag'} size={19} />
+                    <span>{text.cart}</span>
                 </button>
-                <div role="status">
-                    {added && <p>{text.added}</p>}
-                    {!remaining && <p>{text.limit}</p>}
-                </div>
-            </div>
+            </PurchaseBar>
         </div>
     )
 }
@@ -189,7 +209,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                         <div className="product-details__choices">
                             {Array.from(colors).map(([key, name]) => {
                                 const options = product.variants.filter((item) => normalizeColor(item.color_key) === key && item.stock_qty > 0)
-                                const hex = colorSwatches.get(key)
+                                const hex = colorSwatch(key)
                                 const selected = Boolean(variant) && color === key
                                 return (
                                     <button className="store-chip product-details__color" key={key} type="button" disabled={!options.length}
@@ -204,8 +224,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                                         >
                                             {hex ? '' : '?'}
                                         </span>
-                                        <span>{name || text.noColor}</span>
-                                        {selected && <Icon name="check" size={15} />}
+                                        <span>{localizedColor(name, language, key) || text.noColor}</span>
                                     </button>
                                 )
                             })}
@@ -227,13 +246,17 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                 )}
                 {variant
                     ? <CartPurchase key={variant.id} productId={product.id} variant={variant} language={language} />
-                    : <div className="product-details__bar"><button className="product-details__cart store-action" type="button" disabled>
+                    : <PurchaseBar language={language}><button className="product-details__cart store-action" type="button" disabled>
                         <Icon name="bag" size={19} />{text.cart}
-                    </button></div>}
+                    </button></PurchaseBar>}
                 {product.description && <details className="product-details__information">
                     <summary><Icon name="info" size={19} />{language === 'ru' ? 'Описание' : 'Tavsif'}<Icon name="right" size={16} /></summary>
                     <p className="product-details__description">{product.description}</p>
                 </details>}
+                <section className="product-details__information product-details__reviews">
+                    <h2>{language === 'ru' ? 'Отзывы' : 'Sharhlar'}</h2>
+                    <p>{language === 'ru' ? 'Отзывов пока нет.' : 'Hozircha sharhlar yo‘q.'}</p>
+                </section>
             </div>
         </article>
     )

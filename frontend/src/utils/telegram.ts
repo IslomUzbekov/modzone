@@ -1,9 +1,33 @@
+type Insets = { top: number; bottom: number; left: number; right: number }
+type WebAppEvent = 'themeChanged' | 'viewportChanged' | 'safeAreaChanged' | 'contentSafeAreaChanged' |
+    'fullscreenChanged' | 'fullscreenFailed' | 'activated'
+
+export interface TelegramWebApp {
+    initData?: string
+    colorScheme?: 'light' | 'dark'
+    viewportStableHeight?: number
+    isFullscreen?: boolean
+    safeAreaInset?: Insets
+    contentSafeAreaInset?: Insets
+    isVersionAtLeast?: (version: string) => boolean
+    ready?: () => void
+    expand?: () => void
+    requestFullscreen?: () => void
+    setHeaderColor?: (color: string) => void
+    setBackgroundColor?: (color: string) => void
+    enableClosingConfirmation?: () => void
+    disableClosingConfirmation?: () => void
+    onEvent?: (event: WebAppEvent, handler: () => void) => void
+    offEvent?: (event: WebAppEvent, handler: () => void) => void
+    BackButton?: { show: () => void; hide: () => void; onClick: (handler: () => void) => void; offClick: (handler: () => void) => void }
+}
+
+export const getTelegramApp = () => window.Telegram?.WebApp
+
 declare global {
     interface Window {
         Telegram?: {
-            WebApp?: {
-                initData?: string;
-            };
+            WebApp?: TelegramWebApp;
         };
     }
 }

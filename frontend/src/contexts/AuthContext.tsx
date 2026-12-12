@@ -1,5 +1,5 @@
-import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react'
-import { storefrontRequest } from '../api/storefront'
+import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { StorefrontError, storefrontRequest } from '../api/storefront'
 
 interface Session {
     user: { name: string } | null
@@ -7,7 +7,7 @@ interface Session {
     oidc_available: boolean
 }
 
-type LoginState = { session: Session | null; error: boolean }
+type LoginState = { session: Session | null; error: boolean; denied?: boolean }
 
 interface AuthState extends LoginState {
     loading: boolean
@@ -27,29 +27,37 @@ async function loadLogin(): Promise<LoginState> {
             csrf: session.csrf, body: { init_data: initData },
         })
         return { session: verified, error: false }
-    } catch {
-        return { session, error: true }
+    } catch (error) {
+        return { session, error: true, denied: error instanceof StorefrontError && error.code === 'telegram_demo_access_required' }
     }
 }
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [state, setState] = useState<LoginState>({ session: null, error: false })
     const [loading, setLoading] = useState(true)
-    const initial = useRef<Promise<LoginState> | undefined>(undefined)
+    const request = useRef<Promise<LoginState> | undefined>(undefined)
+    const readSession = useCallback(() => {
+        request.current ??= loadLogin().finally(() => { request.current = undefined })
+        return request.current
+    }, [])
     useEffect(() => {
         let active = true
-        initial.current ??= loadLogin()
-        initial.current.then(
+        readSession().then(
             (value) => { if (active) setState(value) },
             () => { if (active) setState({ session: null, error: true }) },
         ).finally(() => { if (active) setLoading(false) })
-        return () => { active = false }
-    }, [])
+        const resume = () => {
+            if (document.visibilityState !== 'visible' || !window.Telegram?.WebApp?.initData) return
+            readSession().then((value) => { if (active) setState(value) }, () => undefined)
+        }
+        document.addEventListener('visibilitychange', resume)
+        return () => { active = false; document.removeEventListener('visibilitychange', resume) }
+    }, [readSession])
 
     const retry = async () => {
         setLoading(true)
         try {
-            setState(await loadLogin())
+            setState(await readSession())
         } catch {
             setState({ session: null, error: true })
         } finally {

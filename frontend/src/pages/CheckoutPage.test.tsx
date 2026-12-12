@@ -59,6 +59,7 @@ test('logs in and retries checkout after reload with the same key and no client 
     })
     const first = open('/checkout')
     expect(await screen.findByLabelText('Телефон')).toBeInTheDocument()
+    expect(screen.getByText(/Белый · S/)).toBeInTheDocument()
     expect(request).toHaveBeenCalledWith('auth/telegram/', {
         csrf: 'fixture-csrf', body: { init_data: 'fixture-raw-signed-data' },
     })

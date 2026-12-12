@@ -8,9 +8,11 @@ from django.http import HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
+from django.utils.html import format_html
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
+from .storefront_themes import PREVIEWS, StorefrontTheme
 from .models import (
     Category,
     Order,
@@ -415,8 +417,33 @@ class OrderNotificationAdmin(admin.ModelAdmin):
         return False
 
 
+class StorefrontBrandForm(forms.ModelForm):
+    class Meta:
+        model = StorefrontBrand
+        fields = ("name", "logo", "tagline", "tagline_uz", "theme_id", "show_new", "show_deals")
+        widgets = {"theme_id": forms.RadioSelect}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["theme_id"].choices = [
+            (
+                value,
+                format_html(
+                    '<strong>{}</strong> · {} <span aria-hidden="true">'
+                    '<span style="color:{}">●</span> <span style="color:{}">●</span> '
+                    '<span style="color:{}">●</span></span>',
+                    label, PREVIEWS[value][0], *PREVIEWS[value][1],
+                ),
+            )
+            for value, label in StorefrontTheme.choices
+        ]
+
+
 @admin.register(StorefrontBrand)
 class StorefrontBrandAdmin(admin.ModelAdmin):
+    form = StorefrontBrandForm
+    list_display = ("name", "theme_id")
+
     def has_add_permission(self, request):
         return not StorefrontBrand.objects.exists() and super().has_add_permission(request)
 

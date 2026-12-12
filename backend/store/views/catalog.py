@@ -1,3 +1,4 @@
+from collections import defaultdict
 from decimal import Decimal
 
 from django.db.models import Case, Exists, F, OuterRef, Prefetch, Subquery, Value, When
@@ -25,6 +26,20 @@ def public_facet_values(field):
     return public_variants().filter(product__is_published=True).exclude(
         **{field: ""},
     ).values_list(field, flat=True).order_by(field).distinct()
+
+
+def category_tree_ids(category_id):
+    children = defaultdict(list)
+    for parent_id, child_id in Category.objects.filter(parent__isnull=False).values_list("parent_id", "pk"):
+        children[parent_id].append(child_id)
+    seen = {category_id}
+    pending = [category_id]
+    while pending:
+        for child_id in children[pending.pop()]:
+            if child_id not in seen:
+                seen.add(child_id)
+                pending.append(child_id)
+    return seen
 
 
 class CatalogPagination(PageNumberPagination):
@@ -73,7 +88,7 @@ class ProductViewSet(ReadOnlyModelViewSet):
         params.is_valid(raise_exception=True)
         filters = params.validated_data
         if "category" in filters:
-            queryset = queryset.filter(category_id=filters["category"])
+            queryset = queryset.filter(category_id__in=category_tree_ids(filters["category"]))
         if "collection" in filters:
             queryset = queryset.filter(
                 storefront_collections__pk=filters["collection"],

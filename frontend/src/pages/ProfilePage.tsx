@@ -1,13 +1,12 @@
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
-import { useStoreTheme } from '../contexts/StoreTheme'
+import FavoritesPage from './FavoritesPage'
 
-export default function ProfilePage() {
+function ProfileAccount() {
     const { session, loading, logout, error } = useAuth()
-    const { language, setLanguage } = useLanguage()
-    const { theme, toggle } = useStoreTheme()
+    const { language } = useLanguage()
     const ru = language === 'ru'
     return (
         <main className="cart-page account-page">
@@ -19,19 +18,14 @@ export default function ProfilePage() {
                 </header>
                 <Link to="/orders"><Icon name="receipt" />{ru ? 'Мои заказы' : 'Buyurtmalarim'}<Icon name="right" size={17} /></Link>
                 <Link to="/notifications"><Icon name="bell" />{ru ? 'Уведомления' : 'Bildirishnomalar'}<Icon name="right" size={17} /></Link>
-                <div className="profile-preference">
-                    <label>{ru ? 'Язык магазина' : 'Do‘kon tili'}
-                        <select value={language} onChange={(event) => setLanguage(event.target.value === 'ru' ? 'ru' : 'uz')}>
-                            <option value="ru">Русский</option><option value="uz">O‘zbekcha</option>
-                        </select>
-                    </label>
-                    <button type="button" onClick={toggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
-                        {theme === 'dark' ? (ru ? 'Светлая тема' : 'Yorug‘ mavzu') : (ru ? 'Тёмная тема' : 'Qorong‘i mavzu')}
-                    </button>
-                </div>
                 <button type="button" onClick={logout} disabled={loading}><Icon name="logout" size={19} /> {ru ? 'Выйти' : 'Chiqish'}</button>
                 {error && <p role="alert">{ru ? 'Не удалось выйти' : 'Chiqib bo‘lmadi'}</p>}
             </section>
         </main>
     )
+}
+
+export default function ProfilePage() {
+    const [query] = useSearchParams()
+    return query.get('tab') === 'favorites' ? <FavoritesPage /> : <ProfileAccount />
 }
