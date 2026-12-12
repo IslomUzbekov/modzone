@@ -346,3 +346,13 @@ class NotificationTests(TestCase):
         send.assert_not_called()
         self.assertEqual(OrderNotification.objects.get().state, "discarded")
         self.assertEqual(len(client.get("/api/orders/").json()), 2)
+
+
+    @patch("store.services.notification_delivery._send", return_value={"ok": True})
+    def test_demo_does_not_send_to_a_recipient_removed_from_allowlist(self, send):
+        self.subscribe()
+        place_order(self.buyer, uuid4(), payload(self.variant, 1))
+        with self.settings(MODZONE_DEMO_NOTIFY=True, MODZONE_DEMO_TELEGRAM_IDS=frozenset({1})):
+            self.assertTrue(dispatch_one())
+        send.assert_not_called()
+        self.assertEqual(OrderNotification.objects.get().state, "discarded")

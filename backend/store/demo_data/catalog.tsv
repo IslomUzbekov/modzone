@@ -1,0 +1,91 @@
+id	name_ru	name_uz	price	description_ru	description_uz
+TEE-01	Футболка прямого кроя	To‘g‘ri bichimli futbolka	89000	Базовый силуэт с круглой горловиной.	Dumaloq yoqali asosiy model.
+TEE-02	Футболка оверсайз со спущенным плечом	Yelkasi tushirilgan keng futbolka	119000	Свободно сидит и подходит для многослойных образов.	Keng turadi va qatlamli obrazlarga mos.
+TEE-03	Топ в рубчик	Chiziqli fakturali top	79000	Прилегающий топ для повседневной капсулы.	Kundalik garderob uchun tanaga mos top.
+TEE-04	Лонгслив с квадратным вырезом	Kvadrat yoqali uzun yengli futbolka	139000	Квадратный вырез подчёркивает линию плеч.	Kvadrat yoqa yelka chizig‘ini ajratib turadi.
+TEE-05	Укороченный топ с широкими бретелями	Keng tasmali kalta top	99000	Хорошо сочетается с высокой посадкой.	Beli baland kiyimlar bilan moslashadi.
+TEE-06	Майка с округлой горловиной	Dumaloq yoqali mayka	59000	Лёгкий нижний слой под рубашку или жакет.	Ko‘ylak yoki jaket ostiga yengil qatlam.
+TEE-07	Футболка с V-вырезом	V yoqali futbolka	109000	Аккуратный вырез и прямой низ.	Ixcham yoqa va tekis etak.
+TEE-08	Футболка поло	Polo futbolka	149000	Воротник и короткая планка для лаконичного образа.	Yoqa va kalta taqilma sodda obrazga mos.
+TEE-09	Лонгслив в полоску	Yo‘l-yo‘l uzun yengli futbolka	159000	Контрастные полосы добавляют выразительности.	Kontrast yo‘llar obrazni jonlantiradi.
+TEE-10	Топ с драпировкой	Burmalangan top	129000	Мягкие складки делают силуэт менее строгим.	Yumshoq burmalar bichimni erkin ko‘rsatadi.
+SHIRT-01	Белая рубашка с длинным рукавом	Oq uzun yengli ko‘ylak	169000	Классический воротник и застёжка по всей длине.	Klassik yoqa va old tomondagi to‘liq taqilma.
+SHIRT-02	Серая рубашка свободного кроя	Kulrang erkin bichimli ko‘ylak	189000	Свободный силуэт удобно носить поверх топа.	Erkin bichim top ustidan kiyishga qulay.
+SHIRT-03	Блуза с мягкими складками	Mayin burmali bluzka	159000	Небольшие складки у горловины создают объём.	Yoqa atrofidagi mayda burmalar hajm beradi.
+SHIRT-04	Полосатая рубашка	Yo‘l-yo‘l ko‘ylak	179000	Вертикальные полосы и прямой силуэт.	Tik yo‘llar va to‘g‘ri bichim.
+SHIRT-05	Блуза с завязками у шеи	Bog‘ichli yoqaga ega bluzka	209000	Завязки можно оставить свободными или собрать в бант.	Bog‘ichlarni bo‘sh qoldirish yoki bant qilish mumkin.
+SHIRT-06	Рубашка с рукавом до локтя	Tirsakkacha yengli ko‘ylak	149000	Прямой низ и удобная длина рукава.	Tekis etak va qulay yeng uzunligi.
+SHIRT-07	Блуза с цветочным рисунком	Gul naqshli bluzka	229000	Неброский рисунок хорошо сочетается с однотонным низом.	Sokin naqsh bir tusli kiyim bilan yaxshi moslashadi.
+SHIRT-08	Рубашка с объёмными манжетами	Hajmli manjetli ko‘ylak	249000	Акцент на широких манжетах и строгом воротнике.	Keng manjetlar va aniq yoqa ko‘zga tashlanadi.
+DRESS-01	Сарафан с тропическим рисунком	Tropik naqshli sarafan	249000	Крупный растительный рисунок для летнего образа.	Yozgi obraz uchun yirik o‘simlik naqshi.
+DRESS-02	Платье на тонких бретелях с узором	Ingichka tasmali naqshli ko‘ylak	289000	Выразительный узор и лёгкая линия плеч.	Ajralib turadigan naqsh va ochiq yelka chizig‘i.
+DRESS-03	Платье с мелким рисунком	Mayda naqshli ko‘ylak	269000	Спокойный рисунок для повседневных сочетаний.	Kundalik obrazlarga mos sokin naqsh.
+DRESS-04	Повседневное платье миди	Kundalik midi ko‘ylak	229000	Умеренная длина подходит для города и офиса.	O‘rtacha uzunlik shahar va ofisga mos.
+DRESS-05	Платье-рубашка с поясом	Belbog‘li ko‘ylak-rubashka	319000	Пояс позволяет собрать свободный силуэт на талии.	Belbog‘ erkin bichimni belda yig‘adi.
+DRESS-06	Трикотажное платье по фигуре	Tanaga mos trikotaj ko‘ylak	349000	Прямой силуэт с мягкой линией талии.	Bel chizig‘i yumshoq to‘g‘ri bichim.
+DRESS-07	Вечернее платье с открытой спиной	Orqasi ochiq kechki ko‘ylak	479000	Открытая спина служит главным акцентом.	Ochiq orqa modelning asosiy aksenti.
+DRESS-08	Платье макси с разрезом	Kesimli maksi ko‘ylak	369000	Разрез даёт больше свободы при ходьбе.	Kesim yurishni osonlashtiradi.
+DRESS-09	Платье с запахом	Oldi ustma-ust ko‘ylak	309000	Запах подчёркивает талию.	Ustma-ust bichim belni ajratadi.
+DRESS-10	Короткое платье со сборкой	Burmali kalta ko‘ylak	199000	Сборка создаёт мягкий объём по линии талии.	Burma bel chizig‘ida yumshoq hajm beradi.
+PANTS-01	Синие джинсы с классическими карманами	Klassik cho‘ntakli ko‘k jinsi	239000	Повседневный деним с классическими передними карманами.	Klassik old cho‘ntakli kundalik jinsi.
+PANTS-02	Синие джинсы широкого кроя	Ko‘k keng bichimli jinsi	269000	Свободная линия брючин для городских сочетаний.	Keng bichim shahardagi obrazlarga mos.
+PANTS-03	Высокие джинсы с защипами	Beli baland taxlamali jinsi	279000	Защипы добавляют объём в верхней части.	Taxlamalar yuqori qismga hajm beradi.
+PANTS-04	Прямые офисные брюки	Ofis uchun to‘g‘ri shim	289000	Строгая линия для рубашек и жакетов.	Ko‘ylak va jaketlar bilan mos aniq bichim.
+PANTS-05	Брюки палаццо	Palazzo shim	319000	Широкие брючины формируют плавный силуэт.	Keng pochalar ravon siluet yaratadi.
+PANTS-06	Брюки с эластичным поясом	Elastik belli shim	189000	Эластичная посадка удобна на каждый день.	Elastik bel kundalik kiyishga qulay.
+PANTS-07	Укороченные брюки со стрелками	Chiziqli kalta shim	259000	Стрелки подчёркивают строгий силуэт.	Dazmollangan chiziqlar qat’iy siluetni ta’kidlaydi.
+PANTS-08	Джинсы с необработанным низом	Cheti ishlovsiz jinsi	219000	Необработанный край добавляет неформальности.	Ishlov berilmagan chet erkin uslub beradi.
+PANTS-09	Зауженные брюки с карманами	Cho‘ntakli toraygan shim	229000	Зауженная линия сохраняет компактный силуэт.	Toraygan pochalar ixcham siluetni saqlaydi.
+PANTS-10	Брюки с широким поясом	Keng belbog‘li shim	339000	Широкий пояс подчёркивает посадку.	Keng belbog‘ bel chizig‘ini ta’kidlaydi.
+SWEAT-01	Худи свободного кроя	Erkin bichimli hudi	229000	Свободная посадка и капюшон для прохладных дней.	Salqin kunlar uchun erkin bichim va kapyushon.
+SWEAT-02	Светло-зелёная толстовка	Och yashil tolstovka	189000	Спокойный оттенок легко сочетать с денимом.	Sokin rang jinsi bilan oson moslashadi.
+SWEAT-03	Худи на молнии	Molniyali hudi	249000	Модель на молнии удобно носить как верхний слой.	Molniyali model ustki qatlam sifatida qulay.
+SWEAT-04	Свитшот с круглой горловиной	Dumaloq yoqali svitshot	159000	Простая горловина подходит для многослойных образов.	Sodda yoqa qatlamli obrazlarga mos.
+SWEAT-05	Укороченное худи	Kalta hudi	199000	Укороченный крой сочетается с высокой посадкой.	Kalta bichim beli baland kiyimga mos.
+SWEAT-06	Толстовка с воротником-стойкой	Tik yoqali tolstovka	239000	Стойка закрывает шею в прохладную погоду.	Tik yoqa salqin havoda bo‘yinni yopadi.
+SWEAT-07	Свитшот с контрастной отделкой	Kontrast bezakli svitshot	219000	Отделка выделяет манжеты и горловину.	Bezak manjetlar va yoqani ajratadi.
+SWEAT-08	Худи с карманом-кенгуру	Keng old cho‘ntakli hudi	279000	Один большой передний карман и свободный силуэт.	Bitta katta old cho‘ntak va erkin bichim.
+COAT-01	Бежевый жакет прямого кроя	Bej to‘g‘ri bichimli jaket	469000	Лацканы и чистая линия плеч подходят для офиса.	Lapellar va aniq yelka chizig‘i ofisga mos.
+COAT-02	Жакет с лацканами и карманами	Lapelli va cho‘ntakli jaket	499000	Лацканы и накладные карманы выделяются на светлом жакете.	Och rangli jaketda lapellar va ustki cho‘ntaklar ajralib turadi.
+COAT-03	Пальто с широким воротником	Keng yoqali palto	649000	Широкий воротник хорошо сочетается с шарфом.	Keng yoqa sharf bilan mos tushadi.
+COAT-04	Джинсовая куртка с карманами	Cho‘ntakli jinsi kurtka	339000	Накладные карманы и свободное плечо.	Ustki cho‘ntaklar va erkin yelka.
+COAT-05	Тренч с поясом	Belbog‘li trench	529000	Пояс регулирует объём по талии.	Belbog‘ beldagi hajmni sozlaydi.
+COAT-06	Стёганая куртка	Qavilgan kurtka	479000	Объёмный верх для прохладного сезона.	Salqin mavsumga hajmli ustki kiyim.
+COAT-07	Пальто прямого силуэта	To‘g‘ri siluetli palto	749000	Прямой крой удобно носить поверх жакета.	To‘g‘ri bichim jaket ustidan kiyishga qulay.
+COAT-08	Укороченная куртка с высоким воротом	Baland yoqali kalta kurtka	429000	Короткий низ оставляет пояс открытым.	Kalta etak bel chizig‘ini ochiq qoldiradi.
+SKIRT-01	Джинсовая мини-юбка	Jinsi mini yubka	169000	Короткий силуэт подчёркивает линию ног.	Kalta siluet oyoq chizig‘ini ajratadi.
+SKIRT-02	Джинсовая юбка с контрастными карманами	Kontrast cho‘ntakli jinsi yubka	219000	Светлые карманы подчёркивают деним.	Och rangli cho‘ntaklar jinsi fakturasini ajratadi.
+SKIRT-03	Юбка со складками	Taxlamali yubka	199000	Складки дают пространство для движения.	Taxlamalar erkin yurishga yordam beradi.
+SKIRT-04	Юбка-карандаш	Qalam yubka	189000	Строгая линия подходит для офиса.	Qat’iy bichim ofis uchun mos.
+SKIRT-05	Юбка А-силуэта	A siluetli yubka	159000	Расширение к низу создаёт мягкий объём.	Pastga kengaygan bichim yumshoq hajm beradi.
+SKIRT-06	Длинная юбка с разрезом	Kesimli uzun yubka	249000	Боковой разрез делает длинный силуэт удобнее.	Yon kesim uzun bichimni qulay qiladi.
+SHOE-01	Чёрные закрытые туфли	Qora yopiq tuflilar	299000	Закрытая пара с лаконичным верхом.	Usti sodda yopiq oyoq kiyim.
+SHOE-02	Белые повседневные кеды	Oq kundalik kedalar	249000	Светлая пара для джинсов и платьев.	Jinsi va ko‘ylaklarga mos och rangli juftlik.
+SHOE-03	Коричневые ботильоны на каблуке	Jigarrang poshnali botilyonlar	389000	Устойчивый каблук и закрытое голенище.	Barqaror poshna va yopiq qo‘nj.
+SHOE-04	Кеды с контрастной подошвой	Kontrast taglikli kedalar	269000	Контрастный низ подчёркивает форму пары.	Kontrast taglik juftlik shaklini ajratadi.
+SHOE-05	Кроссовки со шнуровкой	Bog‘ichli krossovkalar	319000	Шнуровка позволяет регулировать посадку.	Bog‘ichlar oyoqqa moslab bog‘lanadi.
+SHOE-06	Балетки с круглым мысом	Dumaloq uchli baletkalar	219000	Округлый мыс сохраняет мягкий силуэт.	Dumaloq uch yumshoq siluet beradi.
+SHOE-07	Туфли с ремешком	Tasmali tuflilar	319000	Ремешок подчёркивает линию подъёма.	Tasma oyoq usti chizig‘ini ajratadi.
+SHOE-08	Ботильоны на устойчивом каблуке	Barqaror poshnali botilyonlar	479000	Плотная линия голенища для осенних образов.	Kuzgi obrazlar uchun ixcham qo‘nj.
+SHOE-09	Сандалии с двумя ремешками	Ikki tasmali sandallar	169000	Открытая пара с двумя ремешками.	Ikki tasmali ochiq juftlik.
+SHOE-10	Слипоны без шнурков	Bog‘ichsiz sliponlar	199000	Модель без шнуровки легко надевать.	Bog‘ichsiz modelni kiyish oson.
+SHOE-11	Мюли с закрытым мысом	Yopiq uchli myulilar	239000	Закрытый мыс и открытая пятка.	Yopiq uch va ochiq tovon.
+SHOE-12	Сапоги до колена	Tizzagacha etiklar	559000	Высокое голенище для сезонных сочетаний.	Mavsumiy obrazlar uchun baland qo‘nj.
+BAG-01	Компактная сумка-конверт	Ixcham konvert sumka	239000	Лаконичная сумка с клапаном для небольших вещей.	Mayda buyumlar uchun qopqoqli ixcham sumka.
+BAG-02	Сумка с короткой ручкой	Kalta dastali sumka	289000	Компактная форма для повседневных выходов.	Kundalik chiqishlar uchun ixcham shakl.
+BAG-03	Чёрная сумка через плечо	Qora yelka sumkasi	329000	Прямоугольный силуэт и длинный ремень.	To‘rtburchak shakl va uzun tasma.
+BAG-04	Коричневая сумка через плечо	Jigarrang yelka sumkasi	219000	Небольшая сумка свободно носится через плечо.	Kichik sumka yelkadan oshirib taqiladi.
+BAG-05	Сумка-тоут на каждый день	Kundalik tout sumka	359000	Открытый вертикальный силуэт для городского гардероба.	Shahar garderobi uchun ochiq tik shakl.
+BAG-06	Сумка-багет	Baget sumka	199000	Вытянутая форма удобно располагается под плечом.	Cho‘zinchoq shakl yelka ostida qulay turadi.
+BAG-07	Мягкая сумка-хобо	Yumshoq hobo sumka	299000	Плавная линия верха и короткий ремень.	Ravon yuqori chiziq va qisqa tasma.
+BAG-08	Мини-сумка с клапаном	Qopqoqli mini sumka	169000	Маленький формат для ключей и карт.	Kalitlar va kartalar uchun kichik format.
+ACC-01	Коричневый ремень с пряжкой	To‘qali jigarrang kamar	79000	Простая пряжка подходит для брюк и джинсов.	Sodda to‘qa shim va jinsiga mos.
+ACC-02	Очки с тёмными линзами	To‘q linzali ko‘zoynak	109000	Тёмные линзы и лаконичная форма оправы.	To‘q linzalar va sodda rom shakli.
+ACC-03	Фактурный шарф	Fakturali sharf	139000	Фактура заметна в сочетании с простым пальто.	Faktura sodda palto bilan ajralib turadi.
+ACC-04	Вязаный шарф	To‘qilgan sharf	119000	Выразительная вязка для многослойных образов.	Qatlamli obrazlar uchun ajralib turadigan to‘qima.
+ACC-05	Платок с геометрическим рисунком	Geometrik naqshli ro‘mol	89000	Рисунок добавляет акцент к однотонной одежде.	Naqsh bir tusli kiyimga aksent beradi.
+ACC-06	Гладкий чёрный ремень	Silliq qora kamar	99000	Универсальная ширина для джинсов и брюк.	Jinsi va shim uchun universal kenglik.
+ACC-07	Ободок с мягкой отделкой	Yumshoq bezakli soch chambaragi	49000	Небольшой акцент для повседневной причёски.	Kundalik soch turmagi uchun mayda aksent.
+ACC-08	Прямоугольные солнцезащитные очки	To‘rtburchak quyosh ko‘zoynagi	129000	Геометричная оправа выделяется простыми линиями.	Geometrik rom sodda chiziqlari bilan ajraladi.
+ACC-09	Широкий пояс с круглой пряжкой	Dumaloq to‘qali keng belbog‘	119000	Круглая пряжка акцентирует линию талии.	Dumaloq to‘qa bel chizig‘ini ta’kidlaydi.
+ACC-10	Тонкий однотонный платок	Yupqa bir tusli ro‘mol	69000	Спокойный аксессуар для лёгких комплектов.	Yengil kiyimlar uchun sokin aksessuar.

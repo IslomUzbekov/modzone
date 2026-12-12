@@ -40,7 +40,9 @@ def _claim():
     if not row:
         return None
     recipient = row.recipient
+    allowed = getattr(settings, "MODZONE_DEMO_TELEGRAM_IDS", None)
     if (not recipient.can_message or not getattr(recipient, row.preference, False)
+            or (allowed is not None and recipient.telegram_id not in allowed)
             or recipient.user_id != row.event.order.user_id):
         row.state = OrderNotification.State.DISCARDED
     else:
@@ -51,7 +53,7 @@ def _claim():
 
 
 def dispatch_one():
-    if not settings.TELEGRAM_BOT_TOKEN:
+    if not settings.TELEGRAM_BOT_TOKEN or not getattr(settings, "MODZONE_DEMO_NOTIFY", True):
         return False
     row = _claim()
     if row is None:

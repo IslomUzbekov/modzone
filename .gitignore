@@ -22,6 +22,7 @@ __pycache__/
 *.log
 *.postgresql
 backend/media/
+backend/demo_media/
 backend/static/
 backend/db.sqlite3
 
@@ -36,6 +37,7 @@ Thumbs.db
 # Frontend
 **/node_modules/
 frontend/build/
+frontend/demo_build/
 frontend/dist/
 frontend/coverage/
 

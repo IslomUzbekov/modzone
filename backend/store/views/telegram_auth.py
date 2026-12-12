@@ -113,6 +113,10 @@ def _oidc_configured():
 
 def _session_data(request):
     profile = TelegramProfile.objects.filter(user_id=request.user.pk).first() if request.user.is_authenticated else None
+    allowed = getattr(settings, "MODZONE_DEMO_TELEGRAM_IDS", None)
+    if allowed is not None and profile and profile.telegram_id not in allowed:
+        logout(request)
+        profile = None
     return {
         "user": {"name": request.user.get_full_name()} if profile else None,
         "csrf": get_token(request),
@@ -137,6 +141,9 @@ def mini_login(request):
         if not isinstance(body, dict):
             raise LoginError
         identifier, data, digest = validate_init_data(body.get("init_data"), settings.TELEGRAM_BOT_TOKEN)
+        allowed = getattr(settings, "MODZONE_DEMO_TELEGRAM_IDS", None)
+        if allowed is not None and identifier not in allowed:
+            return JsonResponse({"code": "telegram_demo_access_required"}, status=403)
         with transaction.atomic():
             profile = _profile(
                 request, identifier, data.get("first_name"), data.get("last_name"),
