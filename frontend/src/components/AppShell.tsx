@@ -1,34 +1,34 @@
-import { CSSProperties, ReactNode, useEffect, useState } from 'react'
+import { CSSProperties, ReactNode, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useCart } from '../contexts/CartContext'
+import { useFavorites } from '../contexts/FavoritesContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useStorefront } from '../contexts/StorefrontContext'
 import { StoreThemeProvider, useStoreTheme } from '../contexts/StoreTheme'
 import { productImageUrl } from '../utils/productDisplay'
 import Icon, { IconName } from './Icon'
-import StoreSearch from './StoreSearch'
 import TelegramRuntime from './TelegramRuntime'
 import './AppShell.css'
 
 function Shell({ children, restricted }: { children: ReactNode; restricted?: boolean }) {
     const { lines } = useCart()
+    const favoritesState = useFavorites()
     const { language, setLanguage } = useLanguage()
     const { data } = useStorefront()
-    const { theme, design, toggle, returnsToSystem } = useStoreTheme()
-    const [searchOpen, setSearchOpen] = useState(false)
+    const { theme, design, toggle } = useStoreTheme()
     const { pathname, search } = useLocation()
     const favorites = '/profile?tab=favorites'
     const favoritesOpen = pathname === '/profile' && new URLSearchParams(search).get('tab') === 'favorites'
     const ru = language === 'ru'
     const visualTheme = {
         ...Object.fromEntries(Object.entries(design[theme]).map(([key, value]) => ['--' + key, value])),
-        '--body-font': design.body, '--heading-font': design.heading,
+        '--body-font': design.body, '--heading-font': design.heading, '--editorial-font': design.editorial ?? design.heading,
     } as CSSProperties
     const brand = data?.brand
     const logo = productImageUrl(brand?.logo ?? null)
     const name = brand?.name || 'Modzone'
     const count = lines.reduce((sum, line) => sum + line.quantity, 0)
-    const themeLabel = returnsToSystem ? (ru ? 'Системная тема' : 'Tizim mavzusi') : theme === 'dark' ? (ru ? 'Светлая тема' : 'Yorug‘ mavzu') : (ru ? 'Тёмная тема' : 'Qorong‘i mavzu')
+    const themeLabel = theme === 'dark' ? (ru ? 'Светлая тема' : 'Yorug‘ mavzu') : (ru ? 'Тёмная тема' : 'Qorong‘i mavzu')
     const nav: { to: string; title: string; icon: IconName; section?: RegExp }[] = [
         { to: '/', title: ru ? 'Главная' : 'Bosh sahifa', icon: 'house' },
         { to: '/catalog', title: ru ? 'Каталог' : 'Katalog', icon: 'grid', section: /^\/(category|product)\// },
@@ -67,10 +67,8 @@ function Shell({ children, restricted }: { children: ReactNode; restricted?: boo
                         })}
                     </nav>}
                     <div className="store-header__tools">
-                        {!restricted && <button className="store-icon-button" type="button" onClick={(event) => { event.currentTarget.focus(); setSearchOpen(true) }}
-                            aria-label={ru ? 'Открыть поиск' : 'Qidiruvni ochish'} aria-haspopup="dialog"><Icon name="search" /></button>}
                         <button className="store-icon-button" type="button" aria-label={themeLabel} title={themeLabel} onClick={toggle}>
-                            <Icon name={returnsToSystem ? 'settings' : theme === 'dark' ? 'sun' : 'moon'} />
+                            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
                         </button>
                         <div className="store-language" role="group" aria-label={ru ? 'Язык' : 'Til'}>
                             <button type="button" aria-pressed={ru} onClick={() => setLanguage('ru')}>RU</button>
@@ -80,7 +78,9 @@ function Shell({ children, restricted }: { children: ReactNode; restricted?: boo
                 </div>
             </header>
             {children}
-            {searchOpen && <StoreSearch close={() => setSearchOpen(false)} />}
+            {favoritesState?.failedProduct !== undefined && <p className="store-favorite-notice" role="alert">
+                {ru ? 'Не удалось обновить избранное. Попробуйте ещё раз.' : 'Sevimlilar yangilanmadi. Qayta urinib ko‘ring.'}
+            </p>}
         </div>
     )
 }

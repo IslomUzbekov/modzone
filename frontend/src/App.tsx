@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import TelegramAccess from './components/TelegramAccess'
 import RequireLogin from './components/RequireLogin'
+import { FavoritesProvider } from './contexts/FavoritesContext'
 import { AuthProvider } from './contexts/AuthContext'
 import { StorefrontProvider } from './contexts/StorefrontContext'
 import CartPage from './pages/CartPage'
@@ -18,7 +19,7 @@ import ProfilePage from './pages/ProfilePage'
 const App = () => (
     <AuthProvider>
         <TelegramAccess>
-        <StorefrontProvider>
+        <FavoritesProvider><StorefrontProvider>
             <AppShell>
             <Routes>
                 <Route path="/" element={<HomePage />} />
@@ -34,7 +35,7 @@ const App = () => (
                 <Route path="*" element={<NotFoundPage />} />
             </Routes>
             </AppShell>
-        </StorefrontProvider>
+        </StorefrontProvider></FavoritesProvider>
         </TelegramAccess>
     </AuthProvider>
 )

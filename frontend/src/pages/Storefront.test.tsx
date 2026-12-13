@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
 import { resolveStoreTheme, storeThemes } from '../contexts/storeThemes'
 import { categoryIconName } from '../components/CategoryIcon'
+import { storefrontRequest } from '../api/storefront'
 import { productApi } from '../api/productApi'
 import { CartProvider } from '../contexts/CartContext'
 import { LanguageProvider } from '../contexts/LanguageContext'
@@ -16,7 +17,7 @@ jest.mock('react-router-dom', () => {
 }, { virtual: true })
 jest.mock('axios', () => ({ isAxiosError: jest.fn() }))
 jest.mock('../api/storefront', () => ({
-    storefrontRequest: async () => ({ user: null, csrf: 'fixture', oidc_available: true }),
+    storefrontRequest: jest.fn(),
 }))
 jest.mock('../api/productApi', () => ({ productApi: { list: jest.fn() } }))
 
@@ -24,12 +25,16 @@ const product: Product = {
     id: 12, name: 'Рубашка', description: '', price: '80.00', compare_at_price: '100.00', discount_percent: 20,
     image: null, category: 1, stock: 3, created_at: '', currency: 'UZS', variants: [], images: [],
 }
+const request = storefrontRequest as jest.Mock
+let configuredAudiences: string[]
 const list = productApi.list as jest.MockedFunction<typeof productApi.list>
 const renderApp = (route = '/') => render(<MemoryRouter initialEntries={[route]}>
     <LanguageProvider><CartProvider><App /></CartProvider></LanguageProvider>
 </MemoryRouter>)
 
 beforeEach(() => {
+    configuredAudiences = ['women']
+    request.mockReset().mockResolvedValue({ user: null, csrf: 'fixture', oidc_available: true })
     localStorage.clear()
     document.documentElement.removeAttribute('data-theme')
     list.mockReset().mockResolvedValue({ results: [product], count: 22, previous: null, next: '?page=2' })
@@ -44,6 +49,7 @@ beforeEach(() => {
                     colors: [{ label: 'White', value: 'white' }], sizes: ['M'] }
                 : {
                     brand: { name: 'Fixture store', logo: null, primary: '#eeeeee', accent: '#e1ddce', tagline: '', theme_id: 'bloom' },
+                    audiences: configuredAudiences,
                     categories: [{ id: 1, name: 'Одежда' }],
                     collections: [{ id: 4, title: 'Подборка', kind: 'collection', products: [product] }],
                     promotions: [{ id: 1, title: uz ? 'Maxsus taklif' : 'Специальное предложение',
@@ -60,14 +66,15 @@ test('shows published content, seller branding and real discount, and localizes 
     renderApp()
     expect(await screen.findByRole('heading', { name: 'Специальное предложение' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Fixture store' })).toBeVisible()
-    const card = screen.getByRole('link', { name: 'Рубашка' })
+    fireEvent.click(screen.getByRole('link', { name: 'Каталог' }))
+    const card = await screen.findByRole('link', { name: 'Рубашка' })
     expect(within(card).getByText('−20%')).toBeVisible()
     expect(within(card).getByText('80 сум')).toBeVisible()
     expect(within(card).getByText('100 сум').tagName).toBe('DEL')
     expect(screen.queryByText('Бестселлеры')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'UZ' }))
-    expect(await screen.findByRole('heading', { name: 'Maxsus taklif' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ko‘ylak' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Mahsulotlar katalogi' })).toBeInTheDocument()
+    expect(screen.getByRole('searchbox')).toHaveAccessibleName('Katalog bo‘yicha qidiruv')
 })
 
 test('submits shareable filters to the API and preserves them when paginating', async () => {
@@ -112,19 +119,10 @@ test('remembers an explicitly selected theme on remount', async () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
 })
 
-test('opens search from an icon, focuses the field, restores focus on Escape and preserves catalog filters on submit', async () => {
+test('keeps search in the catalog and preserves filters on submit', async () => {
     renderApp('/catalog?color=white&page=2')
     await screen.findByText('Найдено: 22')
-    const trigger = screen.getByRole('button', { name: 'Открыть поиск' })
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
-    trigger.focus()
-    fireEvent.click(trigger)
-    const field = screen.getByRole('searchbox', { name: 'Поиск по каталогу' })
-    expect(field).toHaveFocus()
-    fireEvent.keyDown(field, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(trigger).toHaveFocus()
-    fireEvent.click(trigger)
+    expect(screen.queryByRole('button', { name: 'Открыть поиск' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'рубашка' } })
     fireEvent.click(screen.getByRole('button', { name: 'Найти' }))
     await waitFor(() => {
@@ -163,9 +161,11 @@ test('selects nested and later categories, preserving active search filters and 
     renderApp('/catalog?search=test&color=white&page=2')
     await screen.findByText('Найдено: 22')
     expect(screen.getByRole('button', { name: 'Аксессуары' })).toBeVisible()
+    const disclosure = screen.getByRole('button', { name: 'Категория' })
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(disclosure)
     expect(screen.queryByRole('button', { name: 'Пальто' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Одежда' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Верхняя одежда' }))
+    fireEvent.click(disclosure)
     const coat = screen.getByRole('button', { name: 'Пальто' })
     expect(coat.querySelector('svg')).toHaveAttribute('data-category-icon', 'coat')
     fireEvent.click(coat)
@@ -185,10 +185,10 @@ test('switches configured hero banners only on request and updates the CTA', asy
     const main = screen.getByRole('main')
     expect(within(main).getAllByRole('heading', { level: 1 }).map(({ textContent }) => textContent))
         .toEqual(['Специальное предложение'])
-    fireEvent.click(screen.getByRole('button', { name: 'Следующий баннер' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Баннер 2' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Новый сезон' })).toBeVisible()
-    expect(within(main).getByRole('link', { name: 'Смотреть каталог' })).toHaveAttribute('href', '/catalog')
-    fireEvent.click(screen.getByRole('button', { name: 'Предыдущий баннер' }))
+    expect(within(main).getByRole('link', { name: 'Смотреть' })).toHaveAttribute('href', '/catalog')
+    fireEvent.click(screen.getByRole('button', { name: 'Баннер 1' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Специальное предложение' })).toBeVisible()
 })
 
@@ -206,7 +206,7 @@ test('shows only a Telegram launch action on the tunneled storefront outside Tel
     } finally { meta.remove() }
 })
 
-test('updates Telegram safe areas and lets the native back button dismiss search at home', async () => {
+test('updates Telegram safe areas and lets the native back button dismiss catalog filters', async () => {
     const saved = window.Telegram
     const listeners = new Map<string, () => void>()
     let back: (() => void) | undefined
@@ -239,7 +239,9 @@ test('updates Telegram safe areas and lets the native back button dismiss search
         expect(document.documentElement.style.getPropertyValue('--modzone-tg-height')).toBe('700px')
         listeners.get('fullscreenFailed')?.()
         expect(app.expand).toHaveBeenCalledTimes(2)
-        fireEvent.click(screen.getByRole('button', { name: 'Открыть поиск' }))
+        fireEvent.click(screen.getByRole('link', { name: 'Каталог' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Фильтры' }))
+        expect(screen.getByRole('dialog')).toBeInTheDocument()
         await waitFor(() => expect(app.BackButton.show).toHaveBeenCalled())
         act(() => back?.())
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -275,4 +277,38 @@ test('requests new arrivals by default and keeps explicit price sorting', async 
     fireEvent.click(screen.getByRole('button', { name: 'Сортировка' }))
     fireEvent.click(screen.getByRole('button', { name: 'Дешевле' }))
     await waitFor(() => expect(new URLSearchParams(list.mock.calls.at(-1)?.[1]).get('ordering')).toBe('price'))
+})
+
+test('hides the audience selector for one audience and preserves an explicit multi-audience selection', async () => {
+    const single = renderApp('/catalog')
+    await screen.findByText('Найдено: 22')
+    expect(screen.queryByRole('navigation', { name: 'Аудитория' })).not.toBeInTheDocument()
+    single.unmount()
+    configuredAudiences = ['women', 'men']
+    renderApp('/catalog?color=white&page=2')
+    fireEvent.click(await screen.findByRole('button', { name: 'Женщины' }))
+    await waitFor(() => {
+        const query = new URLSearchParams(list.mock.calls.at(-1)?.[1])
+        expect([query.get('audience'), query.get('color'), query.get('page')]).toEqual(['women', 'white', null])
+    })
+})
+
+test('favorites stay synchronized with the server across catalog and profile', async () => {
+    let saved = false
+    request.mockImplementation(async (path: string, options?: { method: string }) => {
+        if (path.startsWith('auth/')) return { user: { name: 'QA' }, csrf: 'fixture', oidc_available: true }
+        if (path.startsWith('favorites/?')) return saved ? [product] : []
+        saved = options?.method === 'PUT'
+        return { saved }
+    })
+    renderApp('/catalog')
+    const button = await screen.findByRole('button', { name: 'В избранное' })
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    await screen.findByRole('button', { name: 'Убрать из избранного' })
+    fireEvent.click(screen.getByRole('link', { name: 'Избранное' }))
+    await screen.findByRole('heading', { name: 'Избранное' })
+    expect(screen.getByRole('link', { name: 'Рубашка' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать из избранного' }))
+    await screen.findByText('Здесь появятся сохранённые товары')
 })

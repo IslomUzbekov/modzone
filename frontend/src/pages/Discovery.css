@@ -103,3 +103,80 @@
     .catalog-toolbar { width: auto; }
     .catalog-subcategories { grid-template-columns: repeat(7, minmax(0, 115px)); }
 }
+
+/* Compact editorial cover and rails. */
+.store-hero { width: min(calc(100% - 2 * var(--gutter)), var(--max-width)); margin: 8px auto 0; border-radius: var(--radius); overflow: hidden;
+    min-height: 0; aspect-ratio: 4 / 3; max-height: 600px; color: var(--ink); }
+.store-hero::after { background: linear-gradient(88deg, var(--paper) 0%, color-mix(in srgb, var(--paper) 76%, transparent) 30%, transparent 72%); }
+.store-hero__image { object-position: 67% 43%; }
+.store-hero__inner { align-self: stretch; display: grid; align-content: center; padding: 18px; }
+.store-hero__copy { gap: 9px; max-width: min(70%, 26rem); min-width: 0; }
+.store-hero__copy h1 { font-family: var(--editorial-font), Manrope, Georgia, serif; font-size: clamp(1.55rem, 7.2vw, 4.7rem); line-height: 1; text-wrap: balance; overflow-wrap: break-word; }
+.store-hero__copy p { color: var(--ink); font-size: clamp(.7rem, 2.8vw, 1rem); }
+.store-hero__cta { --brand: var(--ink); --on-brand: var(--paper); font-size: .83rem; border-radius: 999px; padding-inline: 13px; }
+.store-hero__controls { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); gap: 0; }
+.store-hero__controls button { display: grid; place-items: center; min-width: 32px; height: 41px; padding: 0; background: transparent; border: 0; }
+.store-hero__controls button::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fffb; border: 1px solid #17171755; }
+.store-hero__controls button[aria-pressed='true']::before { width: 8px; height: 8px; background: #fff; }
+.home-content { padding-top: 2px; }
+.home-section { margin-top: clamp(15px, 4vw, 29px); }
+.home-section__heading { margin-bottom: 6px; }
+.home-section__heading h2 { font-size: clamp(1.19rem, 4.9vw, 1.85rem); }
+.home-section__heading a { min-height: 38px; text-decoration: none; }
+.home-collection-grid, .home-collection-grid[data-single] { display: grid; grid-auto-flow: column;
+    grid-template-columns: none; grid-auto-columns: max(94px, 32%); overflow-x: auto; scrollbar-width: none; gap: 8px; }
+.home-collection-grid .home-collection { min-height: 0; aspect-ratio: 5 / 4; }
+.home-collection > span { padding: 8px; font-size: .78rem; }
+.home-collection > span svg { display: none; }
+.home-promo-grid { grid-auto-columns: min(100%, 420px); }
+.home-promo-grid .home-promo { aspect-ratio: 3 / 1; align-items: center; }
+.home-promo-grid .home-promo::after { background: linear-gradient(90deg, #201918e0, #251e1860, transparent); }
+.home-promo > span { display: grid; justify-content: start; max-width: 65%; gap: 4px; padding-inline: 16px; font-size: 1.05rem; }
+.home-promo small { font-size: .72rem; }
+.home-store-info { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 9px; margin-top: 16px; }
+.home-store-info > :is(a,span) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 8px;
+    background: var(--surface); border-radius: var(--control-radius); font-size: .75rem; overflow-wrap: anywhere; }
+
+.catalog-heading { margin-bottom: 11px; }
+.catalog-audience { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.catalog-audience button { min-width: 0; padding-inline: 12px; font-size: .78rem; }
+.catalog-search { display: flex; align-items: center; gap: 4px; min-height: 44px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 13px; padding-inline: 3px 5px; margin-bottom: 9px; }
+.catalog-search input { min-width: 0; flex: 1; min-height: 42px; color: var(--ink); background: transparent; border: 0; font-size: .85rem; }
+.catalog-search input::-webkit-search-cancel-button { display: none; }
+.catalog-search__submit { border: 0; background: transparent; min-height: 42px; min-width: 38px; }
+.catalog-category-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+.catalog-category-bar > .store-secondary { flex: 1; justify-content: start; border-radius: 13px; }
+.catalog-category-bar > .store-secondary > span { flex: 1; text-align: start; }
+.catalog-category-bar .store-text-action { font-size: .78rem; }
+.catalog-category-bar [aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.catalog-subcategories { --tile-width: clamp(72px, calc((100% - 21px) / 4), 84px); display: grid; grid-auto-flow: row;
+    grid-template-columns: repeat(var(--category-columns), var(--tile-width)); grid-template-rows: repeat(2, 88px);
+    gap: 7px; overflow: auto hidden; scrollbar-width: none; margin: 0 0 10px; padding: 2px; }
+.catalog-subcategories[hidden], .catalog-subcategories:empty { display: none; }
+.catalog-subcategories button { gap: 2px; padding: 4px 3px; align-content: center; font-size: .69rem; overflow-wrap: normal; hyphens: auto; }
+.catalog-subcategories svg { width: 46px; height: 46px; }
+.catalog-controls { margin-bottom: 7px; }
+.catalog-quick { margin-bottom: 6px; }
+.catalog-quick button { min-height: 36px; font-size: .78rem; padding: 4px 10px; }
+@media (min-width: 768px) { .home-collection-grid:not(.home-promo-grid) { grid-auto-columns: min(30%, 260px); } }
+
+.store-hero__copy { gap: 7px; }
+.store-hero__copy p { max-width: 25ch; line-height: 1.25; text-wrap: balance; }
+.store-hero__cta { white-space: nowrap; min-height: 40px; padding: 5px 12px; font-size: .77rem; gap: 5px; }
+.store-hero__cta svg { width: 15px; height: 15px; }
+.store-hero__controls button { width: 24px; min-width: 24px; height: 34px; }
+.home-section__heading button { min-height: 38px; font-size: .8rem; border: 0; background: transparent; text-decoration: none; }
+.home-collection-grid[data-expanded] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 767px) {
+    .catalog-page { padding-top: 13px; }
+    .catalog-heading { margin-bottom: 9px; }
+    .catalog-heading .store-heading { font-size: clamp(22px, 5.8vw, 24px); }
+    .catalog-search { min-height: 40px; margin-bottom: 8px; border-color: transparent; }
+    .catalog-search input, .catalog-search__submit { min-height: 38px; }
+    .catalog-category-bar { margin-bottom: 9px; }
+    .catalog-category-bar > .store-secondary { min-height: 42px; padding-block: 6px; border-color: transparent; }
+    .catalog-subcategories { grid-template-rows: repeat(2, 81px); gap: 6px; }
+    .catalog-subcategories svg { width: 42px; height: 42px; }
+    .catalog-tool { min-height: 42px; padding-block: 6px; }
+}

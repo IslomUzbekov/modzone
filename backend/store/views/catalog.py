@@ -1,15 +1,37 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Case, Exists, F, OuterRef, Prefetch, Subquery, Value, When
+from django.db.models import (
+    Case, DecimalField, Exists, ExpressionWrapper, F, Func, JSONField, OuterRef,
+    Prefetch, Q, Subquery, Sum, Value, When,
+)
+
+from store.audiences import Audience
 from rest_framework import serializers
 from rest_framework.filters import SearchFilter
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from store.models import Category, Product, ProductVariant, normalize_color
+from store.models import Category, Order, OrderItem, Product, ProductVariant, StorefrontBrand, normalize_color
 from store.serializers import CategorySerializer, ProductSerializer
+
+
+def completed_sales():
+    return OrderItem.objects.filter(
+        order__status=Order.Status.DELIVERED, order__idempotency_key__isnull=False,
+        product__is_published=True,
+    )
+
+
+def audience_scope(queryset, selected):
+    configured = StorefrontBrand.objects.filter(pk=1).exclude(audiences=[])
+    own_audience = Func(OuterRef("audience"), function="jsonb_build_array", output_field=JSONField())
+    allowed = Q(Exists(configured.filter(audiences__contains=own_audience)))
+    if selected in Audience.values:
+        selected_enabled = Exists(configured.filter(audiences__contains=[selected]))
+        allowed &= Q(audience=selected) | ~Q(selected_enabled)
+    return queryset.filter(~Q(Exists(configured)) | Q(audience="") | allowed)
 
 
 def public_variants():
@@ -54,7 +76,8 @@ class CatalogFilters(serializers.Serializer):
     min_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
     max_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
     availability = serializers.ChoiceField(choices=("in_stock", "out_of_stock"), required=False)
-    ordering = serializers.ChoiceField(choices=("newest", "price", "-price"), required=False)
+    ordering = serializers.ChoiceField(choices=("newest", "price", "-price", "-discount", "-popularity"), required=False)
+    audience = serializers.ChoiceField(choices=Audience.values, required=False)
     deals = serializers.BooleanField(required=False)
 
     def validate(self, attrs):
@@ -87,6 +110,7 @@ class ProductViewSet(ReadOnlyModelViewSet):
         params = CatalogFilters(data=self.request.query_params.dict())
         params.is_valid(raise_exception=True)
         filters = params.validated_data
+        queryset = audience_scope(queryset, filters.get("audience"))
         if "category" in filters:
             queryset = queryset.filter(category_id__in=category_tree_ids(filters["category"]))
         if "collection" in filters:
@@ -117,6 +141,20 @@ class ProductViewSet(ReadOnlyModelViewSet):
         order = filters.get("ordering")
         if order == "newest":
             queryset = queryset.order_by("-created_at", "-pk")
+        elif order == "-popularity":
+            sold = completed_sales().filter(product_id=OuterRef("pk")).order_by().values("product_id")
+            queryset = queryset.annotate(units_sold=Subquery(sold.annotate(units=Sum("quantity")).values("units"))).order_by(
+                F("units_sold").desc(nulls_last=True), "-created_at", "-pk",
+            )
+        elif order == "-discount":
+            rate = ExpressionWrapper((F("compare_at_price") - F("price")) / F("compare_at_price"), output_field=DecimalField())
+            chosen = variants.filter(product_id=OuterRef("pk"), stock_qty__gt=0).order_by("price", "pk")
+            chosen = chosen.annotate(rate=Case(
+                When(compare_at_price__gt=F("price"), then=rate), default=None, output_field=DecimalField(),
+            ))
+            queryset = queryset.annotate(discount_rate=Subquery(chosen.values("rate")[:1])).order_by(
+                F("discount_rate").desc(nulls_last=True), "-created_at", "-pk",
+            )
         elif order:
             queryset = queryset.annotate(display_price=Subquery(
                 variants.filter(product_id=OuterRef("pk")).order_by(

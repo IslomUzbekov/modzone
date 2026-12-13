@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 
 import { productApi } from '../api/productApi'
 import Icon from '../components/Icon'
+import FavoriteButton from '../components/FavoriteButton'
 import PriceDisplay from '../components/PriceDisplay'
 import { useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
@@ -43,10 +44,8 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
     const text = messages[language]
     const photos = useMemo(() => visiblePhotos(product, color), [product, color])
     const photo = photos.find(({ id }) => id === photoId) ?? photos[0]
-    // Reserve the thumbnail row across color changes if any color has a gallery.
-    const grouped = new Set(product.images.map(({ color }) => normalizeColor(color)))
-    const showThumbnails = photos.length > 1 || grouped.size < product.images.length
-    const url = photo ? productImageUrl(photo.image) : undefined
+    const showThumbnails = photos.length > 1
+    const url = productImageUrl(photo?.image ?? (!product.images.length ? product.image : null))
 
     useEffect(() => {
         // Clear the old selection when it no longer belongs to the gallery.
@@ -54,12 +53,12 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
     }, [photos])
 
     return (
-        <div className="product-details__gallery">
+        <div className="product-details__gallery" data-thumbnails={showThumbnails || undefined}>
             {!getTelegramApp()?.BackButton && <Link className="store-icon-button" to={back}
                 aria-label={language === 'ru' ? 'Вернуться в каталог' : 'Katalogga qaytish'}><Icon name="back" /></Link>}
             <div className="product-details__photo" style={{ '--photo-aspect': aspect } as CSSProperties}>
                 {url && !failed.has(url) ? (
-                    <img key={url} src={url} alt={photo.alt || product.name} onLoad={({ currentTarget }) => {
+                    <img key={url} src={url} alt={photo?.alt || product.name} onLoad={({ currentTarget }) => {
                         const { naturalWidth, naturalHeight } = currentTarget
                         if (naturalWidth && naturalHeight) setAspect((previous) => previous ?? naturalWidth / naturalHeight)
                     }} onError={() => setFailed((previous) => new Set(previous).add(url))} />
@@ -71,7 +70,7 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
                         <button key={item.id} type="button" aria-label={text.photo + ' ' + (index + 1)}
                             aria-pressed={item.id === photo?.id} onClick={() => setPhotoId(item.id)}>
                             {failed.has(productImageUrl(item.image) ?? '') ? <Icon name="info" size={17} />
-                                : <img src={productImageUrl(item.image)} alt="" loading="lazy" />}
+                                : <img src={productImageUrl(item.image)} alt="" loading={index < 4 ? 'eager' : 'lazy'} />}
                         </button>
                     ))}
                 </div>
@@ -80,12 +79,8 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
     )
 }
 
-const PurchaseBar = ({ children, language }: { children: ReactNode; language: Language }) => (
-    <div className="product-details__bar">
-        {children}
-        <Link className="store-icon-button product-details__bag" to="/cart"
-            aria-label={language === 'ru' ? 'Открыть корзину' : 'Savatni ochish'}><Icon name="bag" /></Link>
-    </div>
+const PurchaseBar = ({ children }: { children: ReactNode }) => (
+    <div className="product-details__bar">{children}</div>
 )
 
 const CartPurchase = ({ productId, variant, language }: {
@@ -117,11 +112,14 @@ const CartPurchase = ({ productId, variant, language }: {
                     {!remaining ? text.limit : added ? text.added : ''}
                 </span>
             </div>
-            <PurchaseBar language={language}>
-                {count > 0 && <div className="product-details__bar-total">
-                    <span>{language === 'ru' ? 'Сумма' : 'Summa'}</span>
-                    <strong className="product-details__bar-total-value">{formatMinorPrice(priceToMinor(variant.price) * BigInt(count), language)}</strong>
-                </div>}
+            <PurchaseBar>
+                <div className="product-details__bar-total">
+                    <strong className="product-details__bar-total-value">{formatMinorPrice(priceToMinor(variant.price) * BigInt(count || 1), language)}</strong>
+                    {variant.compare_at_price && Boolean(variant.discount_percent) && <div>
+                        <del>{formatMinorPrice(priceToMinor(variant.compare_at_price) * BigInt(count || 1), language)}</del>
+                        <span className="price-display__badge">−{variant.discount_percent}%</span>
+                    </div>}
+                </div>
                 <button className="product-details__cart store-action" type="button" disabled={!count} onClick={() => {
                     add(item, count, variant.stock_qty)
                     setQuantity(1)
@@ -190,7 +188,8 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
         <article className="product-details">
             <Gallery product={product} color={variant ? color : ''} language={language} />
             <div className="product-details__info">
-                <h1 className="store-heading">{product.name}</h1>
+                <div className="product-details__title"><h1 className="store-heading">{product.name}</h1>
+                    <FavoriteButton id={product.id} language={language} /></div>
                 <div className="product-details__summary" aria-live="polite">
                     {price !== null && (
                         <p className="product-details__price">
@@ -201,11 +200,10 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                     <p className="product-details__availability" data-available={Boolean(variant)}>
                         {variant ? text.available : text.unavailable}
                     </p>
-                    {variant && <p className="product-details__stock">{text.stock}: {variant.stock_qty}</p>}
                 </div>
                 {Array.from(colors.keys()).some(Boolean) && (
                     <fieldset>
-                        <legend>{text.color}</legend>
+                        <legend>{text.color}<span>{localizedColor(colors.get(color) ?? '', language, color)}</span></legend>
                         <div className="product-details__choices">
                             {Array.from(colors).map(([key, name]) => {
                                 const options = product.variants.filter((item) => normalizeColor(item.color_key) === key && item.stock_qty > 0)
@@ -213,7 +211,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                                 const selected = Boolean(variant) && color === key
                                 return (
                                     <button className="store-chip product-details__color" key={key} type="button" disabled={!options.length}
-                                        aria-pressed={selected}
+                                        aria-pressed={selected} aria-label={localizedColor(name, language, key) || text.noColor}
                                         onClick={() => setVariantId(
                                             (options.find((item) => item.size === variant?.size) ?? options[0])?.id,
                                         )}>
@@ -224,7 +222,6 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                                         >
                                             {hex ? '' : '?'}
                                         </span>
-                                        <span>{localizedColor(name, language, key) || text.noColor}</span>
                                     </button>
                                 )
                             })}
@@ -246,10 +243,10 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                 )}
                 {variant
                     ? <CartPurchase key={variant.id} productId={product.id} variant={variant} language={language} />
-                    : <PurchaseBar language={language}><button className="product-details__cart store-action" type="button" disabled>
+                    : <PurchaseBar><button className="product-details__cart store-action" type="button" disabled>
                         <Icon name="bag" size={19} />{text.cart}
                     </button></PurchaseBar>}
-                {product.description && <details className="product-details__information">
+                {product.description && <details className="product-details__information" open>
                     <summary><Icon name="info" size={19} />{language === 'ru' ? 'Описание' : 'Tavsif'}<Icon name="right" size={16} /></summary>
                     <p className="product-details__description">{product.description}</p>
                 </details>}

@@ -5,12 +5,13 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from store.audiences import Audience
 from store.models import (
-    Category, Order, OrderItem, Product, ProductImage, Promotion, StorefrontBrand, StorefrontCollection,
+    Category, Product, ProductImage, Promotion, StorefrontBrand, StorefrontCollection,
     normalize_color, promotion_target,
 )
 from store.serializers import CategorySerializer, ProductCardSerializer, get_catalog_language
-from store.views.catalog import product_cards, public_facet_values, public_variants
+from store.views.catalog import audience_scope, completed_sales, product_cards, public_facet_values, public_variants
 
 PREVIEW = 4
 
@@ -24,6 +25,21 @@ def _public_image(request, image):
 @permission_classes([AllowAny])
 def catalog_options(request):
     language = get_catalog_language({"request": request})
+    selected = request.query_params.get("audience")
+    categories = list(Category.objects.order_by("pk"))
+    configured = StorefrontBrand.objects.filter(pk=1).values_list("audiences", flat=True).first()
+    if configured:
+        products = audience_scope(Product.objects.filter(is_published=True), selected)
+        wanted = set(products.values_list("category_id", flat=True))
+        known = {category.pk: category.parent_id for category in categories}
+        pending = list(wanted)
+        while pending:
+            parent = known.get(pending.pop())
+            if parent is not None and parent not in wanted:
+                wanted.add(parent)
+                pending.append(parent)
+        categories = [category for category in categories if category.pk in wanted]
+
     colors = {}
     for name in public_facet_values("color"):
         key = normalize_color(name)
@@ -34,9 +50,10 @@ def catalog_options(request):
         if name.strip():
             sizes.setdefault(name.strip().casefold(), name.strip())
     return Response({
-        "categories": CategorySerializer(Category.objects.order_by("pk"), many=True, context={"request": request}).data,
+        "categories": CategorySerializer(categories, many=True, context={"request": request}).data,
         "colors": [{"value": key, "label": label} for key, label in colors.items()],
         "sizes": list(sizes.values()),
+        "popularity": completed_sales().exists(),
         "collections": [{"id": collection.pk, "title": collection.get_localized_name(language)}
                         for collection in StorefrontCollection.objects.filter(is_published=True)],
     })
@@ -107,9 +124,7 @@ def storefront(request):
         sections.append({"kind": "new", "products": preview(public.order_by("-created_at", "-pk"))})
     if brand.show_best:
         # Only completed variant-based orders qualify. Counts are never exposed.
-        sold = OrderItem.objects.filter(
-            product_id=OuterRef("pk"), order__status=Order.Status.DELIVERED, order__idempotency_key__isnull=False,
-        ).order_by().values("product_id").annotate(units=Sum("quantity")).values("units")
+        sold = completed_sales().filter(product_id=OuterRef("pk")).order_by().values("product_id").annotate(units=Sum("quantity")).values("units")
         ranked = public.annotate(units_sold=Subquery(sold)).filter(units_sold__gt=0).order_by("-units_sold", "pk")
         sections.append({"kind": "best", "products": preview(ranked)})
     if brand.show_deals:
@@ -122,6 +137,11 @@ def storefront(request):
             "name": brand.name, "logo": _public_image(request, brand.logo), "primary": brand.primary,
             "accent": brand.accent, "theme_id": brand.theme_id, "tagline": (brand.tagline_uz or brand.tagline) if language == "uz"
             else (brand.tagline or brand.tagline_uz),
+        },
+        "audiences": [value for value in Audience.values if value in brand.audiences],
+        "contacts": {
+            "phone": brand.contact_phone, "address": brand.contact_address, "telegram": brand.contact_telegram,
+            "hours": brand.contact_hours, "terms": brand.contact_terms,
         },
         "categories": category_cards,
         "promotions": [{

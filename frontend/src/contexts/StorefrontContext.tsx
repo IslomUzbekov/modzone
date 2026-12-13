@@ -11,6 +11,8 @@ export interface CollectionSection {
 
 export interface StorefrontData {
     brand: { name: string; tagline: string; logo: string | null; theme_id?: string }
+    audiences?: ('women' | 'men' | 'children')[]
+    contacts?: { phone?: string; address?: string; telegram?: string; hours?: string; terms?: string }
     categories: { id: number; name: string; image: string | null }[]
     promotions: { id: number; title: string; subtitle: string; image: string; link: string }[]
     collections: CollectionSection[]

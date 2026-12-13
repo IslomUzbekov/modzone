@@ -50,7 +50,7 @@ beforeEach(() => {
     getById.mockResolvedValue(product)
 })
 
-test('selects in-stock variants and updates price, stock and photos without fetching', async () => {
+test('selects in-stock variants and updates price, availability and photos without fetching', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Футболка' })
     expect(screen.getByAltText('White front')).toHaveAttribute('src', '/media/white.jpg')
@@ -58,13 +58,13 @@ test('selects in-stock variants and updates price, stock and photos without fetc
     expect(screen.getByAltText('White back')).toHaveAttribute('src', '/media/white-back.jpg')
     fireEvent.click(button('M'))
     expect(screen.getByText(/^20\s000 сум$/, { selector: '.price-display__current' })).toBeInTheDocument()
-    expect(screen.getByText('Остаток: 2')).toBeInTheDocument()
+    expect(screen.getByText('В наличии')).toBeInTheDocument()
     fireEvent.click(button('Чёрный'))
     expect(button('S')).toHaveAttribute('aria-pressed', 'true')
     expect(button('M')).toBeDisabled()
     fireEvent.click(button('M'))
     expect(screen.getByText(/^30\s000 сум$/, { selector: '.price-display__current' })).toBeInTheDocument()
-    expect(screen.getByText('Остаток: 6')).toBeInTheDocument()
+    expect(screen.queryByText(/Остаток:/)).not.toBeInTheDocument()
     expect(screen.getByAltText('General')).toBeInTheDocument()
     expect(getById).toHaveBeenCalledTimes(1)
     expect(button('Добавить в корзину')).toBeEnabled()
@@ -80,7 +80,7 @@ test('preserves the selected variant when language changes', async () => {
     await screen.findByRole('heading', { name: 'Futbolka' })
     expect(button('M')).toHaveAttribute('aria-pressed', 'true')
     expect(button('Oq')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Qoldiq: 2')).toBeInTheDocument()
+    expect(screen.getByText('Sotuvda bor')).toBeInTheDocument()
     expect(getById).toHaveBeenLastCalledWith(1, 'uz')
 })
 
@@ -118,7 +118,7 @@ test('uses a size-free and color-free variant and resets selection on another pr
     })
     rerender(<CartProvider><LanguageProvider><Screen /></LanguageProvider></CartProvider>)
     await screen.findByRole('heading', { name: 'Сумка' })
-    expect(screen.getByText('Остаток: 9')).toBeInTheDocument()
+    expect(screen.getByText('В наличии')).toBeInTheDocument()
     expect(screen.getByAltText('Сумка')).toHaveAttribute('src', '/media/bag.jpg')
     expect(screen.queryByRole('group', { name: 'Размер' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Цвет' })).not.toBeInTheDocument()

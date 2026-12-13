@@ -11,6 +11,7 @@ from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from .audiences import Audience, validate_audiences
 from .storefront_themes import StorefrontTheme
 
 
@@ -121,6 +122,11 @@ class Category(LocalizedContentMixin, models.Model):
 
 
 class Product(LocalizedContentMixin, models.Model):
+    audience = models.CharField(
+        "Аудитория", max_length=8, choices=Audience.choices, blank=True, default="",
+        help_text="Пустое значение означает, что товар подходит всем аудиториям.",
+    )
+
     name = models.CharField(
         verbose_name=_("Name (RU)"), max_length=255, blank=True, default=""
     )
@@ -486,6 +492,7 @@ class OrderItem(models.Model):
     def get_total_price(self) -> Decimal:
         return self.price * self.quantity
 
+
 class TelegramProfile(models.Model):
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="telegram_profile",
@@ -571,7 +578,27 @@ class OrderNotification(models.Model):
         indexes = [models.Index(fields=("state", "available_at"), name="notification_queue_idx")]
 
 
+class Favorite(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    product = models.ForeignKey(Product, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("user", "product"), name="unique_customer_favorite")]
+
+
 class StorefrontBrand(models.Model):
+    audiences = models.JSONField("Аудитории магазина", default=list, blank=True, validators=[validate_audiences])
+    contact_phone = models.CharField("Телефон", max_length=32, blank=True, validators=[
+        RegexValidator(r"\A\+?[0-9][0-9 ()-]{5,30}\Z"),
+    ])
+    contact_address = models.CharField("Адрес", max_length=200, blank=True)
+    contact_telegram = models.CharField("Telegram поддержки", max_length=32, blank=True, validators=[
+        RegexValidator(r"\A[A-Za-z][A-Za-z0-9_]{4,31}\Z"),
+    ])
+    contact_hours = models.CharField("Часы работы", max_length=100, blank=True)
+    contact_terms = models.CharField("Доставка и возврат", max_length=300, blank=True)
+
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     name = models.CharField("Название магазина", max_length=80, default="Modzone")
     logo = models.ImageField("Логотип", upload_to="storefront/branding/", blank=True)

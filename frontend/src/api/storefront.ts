@@ -6,7 +6,7 @@ export class StorefrontError extends Error {
 }
 
 export async function storefrontRequest<T>(
-    path: string, options?: { csrf: string; body?: unknown; idempotencyKey?: string },
+    path: string, options?: { csrf: string; body?: unknown; idempotencyKey?: string; method?: "POST" | "PUT" | "DELETE" },
 ): Promise<T> {
     const response = await fetch('/api/' + path, {
         credentials: 'same-origin',
@@ -16,11 +16,12 @@ export async function storefrontRequest<T>(
             ...(options ? { 'Content-Type': 'application/json', 'X-CSRFToken': options.csrf } : {}),
             ...(options?.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
         },
-        ...(options ? { method: 'POST', body: JSON.stringify(options.body ?? {}) } : {}),
+        ...(options ? { method: options.method ?? 'POST', body: JSON.stringify(options.body ?? {}) } : {}),
     })
     if (!response.ok) {
         const data = await response.json().catch(() => null)
         throw new StorefrontError(response.status, typeof data?.code === 'string' ? data.code : undefined)
     }
+    if (response.status === 204) return undefined as T
     return response.json() as Promise<T>
 }

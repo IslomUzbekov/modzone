@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Language } from '../contexts/LanguageContext'
 import { ProductPreview } from '../types/product'
 import { colorSwatch, localizedColor, normalizeColor, productImageUrl } from '../utils/productDisplay'
+import FavoriteButton from './FavoriteButton'
 import PriceDisplay from './PriceDisplay'
 import './ProductList.css'
 
@@ -12,9 +13,10 @@ interface ProductListProps {
     layout?: 'rail' | 'preview'
     titleTag?: 'h2' | 'h3'
     onSelect?: () => void
+    imageOnly?: boolean
 }
 
-const ProductCard = ({ product, language, titleTag: Title, onSelect }: { product: ProductPreview; language: Language; titleTag: 'h2' | 'h3'; onSelect?: () => void }) => {
+const ProductCard = ({ product, language, titleTag: Title, onSelect, imageOnly }: { product: ProductPreview; language: Language; titleTag: 'h2' | 'h3'; onSelect?: () => void; imageOnly?: boolean }) => {
     const titleId = useId()
     const { pathname, search } = useLocation()
     const colors = new Map<string, string>()
@@ -29,17 +31,19 @@ const ProductCard = ({ product, language, titleTag: Title, onSelect }: { product
     const ru = language === 'ru'
 
     return (
-        <li className="product-card">
-            <Link className="product-card__link" to={`/product/${product.id}`} aria-labelledby={titleId} onClick={onSelect} state={{ from: pathname + search }}>
+        <li className="product-card" data-image-only={imageOnly || undefined}>
+            <Link className="product-card__link" to={`/product/${product.id}`} aria-labelledby={imageOnly ? undefined : titleId} aria-label={imageOnly ? product.name : undefined} onClick={onSelect} state={{ from: pathname + search }}>
                 <div className="product-card__media">
                     {url && url !== failedUrl
                         ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} />
                         : <span>{noImage}</span>}
+                    {!imageOnly && product.discount_percent != null && product.discount_percent > 0 &&
+                        <span className="product-card__discount">−{product.discount_percent}%</span>}
                 </div>
-                <div className="product-card__body">
+                {!imageOnly && <div className="product-card__body">
                     <Title id={titleId} className="product-card__title">{product.name}</Title>
                     <PriceDisplay price={product.price} previous={product.compare_at_price}
-                        percent={product.discount_percent} language={language} />
+                        language={language} />
                     <div className="product-card__meta">
                     {colors.size > 0 && <div className="product-card__colors">
                         {Array.from(colors).slice(0, 5).map(([key, label]) => <span key={key} role="img" aria-label={label} title={label}
@@ -50,15 +54,16 @@ const ProductCard = ({ product, language, titleTag: Title, onSelect }: { product
                         {ru ? 'Нет в наличии' : 'Sotuvda yo‘q'}
                     </p>}
                     </div>
-                </div>
+                </div>}
             </Link>
+            <FavoriteButton id={product.id} language={language} />
         </li>
     )
 }
 
-const ProductList = ({ products, language, layout, titleTag = 'h2', onSelect }: ProductListProps) => (
+const ProductList = ({ products, language, layout, titleTag = 'h2', onSelect, imageOnly }: ProductListProps) => (
     <ul className={layout ? 'product-list product-list--' + layout : 'product-list'}>
-        {products.map((product) => <ProductCard key={product.id} product={product} language={language} titleTag={titleTag} onSelect={onSelect} />)}
+        {products.map((product) => <ProductCard key={product.id} product={product} language={language} titleTag={titleTag} onSelect={onSelect} imageOnly={imageOnly} />)}
     </ul>
 )
 

@@ -12,6 +12,7 @@ from django.utils.html import format_html
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
+from .audiences import Audience
 from .storefront_themes import PREVIEWS, StorefrontTheme
 from .models import (
     Category,
@@ -265,6 +266,7 @@ class ProductAdmin(admin.ModelAdmin):
                 "classes": ("collapse",),
             },
         ),
+        ("Аудитория", {"fields": ("audience",), "classes": ("collapse",)}),
     )
     inlines = (ProductVariantInline, ProductImageInline)
 
@@ -418,9 +420,16 @@ class OrderNotificationAdmin(admin.ModelAdmin):
 
 
 class StorefrontBrandForm(forms.ModelForm):
+    audiences = forms.MultipleChoiceField(
+        label="Аудитории магазина", choices=Audience.choices, required=False, widget=forms.CheckboxSelectMultiple,
+    )
+
     class Meta:
         model = StorefrontBrand
-        fields = ("name", "logo", "tagline", "tagline_uz", "theme_id", "show_new", "show_deals")
+        fields = (
+            "name", "logo", "tagline", "tagline_uz", "theme_id", "show_new", "show_deals", "audiences",
+            "contact_phone", "contact_address", "contact_telegram", "contact_hours", "contact_terms",
+        )
         widgets = {"theme_id": forms.RadioSelect}
 
     def __init__(self, *args, **kwargs):

@@ -13,18 +13,14 @@ export default function HomePage() {
     const { language } = useLanguage()
     const { data, error, loading, retry } = useStorefront()
     const [bannerId, setBannerId] = useState<number>()
+    const [showCollections, setShowCollections] = useState(false)
     const ru = language === 'ru'
-    const catalog = ru ? 'Смотреть каталог' : 'Katalogni ko‘rish'
+    const coverAction = ru ? 'Смотреть' : 'Ko‘rish'
     const viewAll = ru ? 'Смотреть все' : 'Barchasini ko‘rish'
     const promotions = data?.promotions ?? []
     const bannerIndex = Math.max(0, promotions.findIndex(({ id }) => id === bannerId))
     const hero = promotions[bannerIndex]
     const collections = (data?.collections ?? []).filter(({ products }) => products.length > 0)
-
-    function moveBanner(direction: number) {
-        const next = promotions[(bannerIndex + direction + promotions.length) % promotions.length]
-        setBannerId(next.id)
-    }
 
     function productSection(key: string, title: string, products: ProductPreview[] = [], to?: string, rail = false) {
         if (!products.length) return null
@@ -34,7 +30,7 @@ export default function HomePage() {
                     <h2 id={'home-' + key}>{title}</h2>
                     {to && <Link className="store-text-action" to={to}>{viewAll}<Icon name="right" size={16} /></Link>}
                 </header>
-                <ProductList products={products} language={language} titleTag="h3" layout={rail ? 'rail' : undefined} />
+                <ProductList products={products} language={language} titleTag="h3" imageOnly={rail} layout="rail" />
             </section>
         )
     }
@@ -43,8 +39,14 @@ export default function HomePage() {
         if (!items.length) return null
         return (
             <section className="home-section" aria-labelledby={id}>
-                <header className="home-section__heading"><h2 id={id}>{title}</h2></header>
-                <ul className="home-collection-grid" data-single={items.length === 1 || undefined}>
+                <header className="home-section__heading">
+                    <h2 id={id}>{title}</h2>
+                    {items.length > 3 && <button type="button" className="store-text-action" aria-expanded={showCollections}
+                        aria-controls="home-collections-list" onClick={() => setShowCollections((expanded) => !expanded)}>
+                        {showCollections ? (ru ? 'Свернуть' : 'Yig‘ish') : viewAll}<Icon name={showCollections ? 'down' : 'right'} size={16} />
+                    </button>}
+                </header>
+                <ul className="home-collection-grid" id="home-collections-list" data-expanded={showCollections || undefined}>
                     {items.map(({ id, title, products }) => {
                         const cover = products.find((product) => product.images?.length || product.image)
                         const url = productImageUrl(cover?.images?.[0]?.image ?? cover?.image ?? null)
@@ -70,16 +72,13 @@ export default function HomePage() {
                         <h1 id="home-hero-heading" className="store-heading">{hero?.title || (ru ? 'Найдите свой стиль' : 'O‘z uslubingizni toping')}</h1>
                         {(hero?.subtitle || !hero && data?.brand.tagline) && <p>{hero?.subtitle || data?.brand.tagline}</p>}
                         <Link className="store-action store-hero__cta" to={hero?.link || '/catalog'}>
-                            {hero?.link && hero.link !== '/catalog' ? (ru ? 'Смотреть подборку' : 'To‘plamni ko‘rish') : catalog}
+                            {coverAction}
                             <Icon name="right" size={18} />
                         </Link>
                     </div>
                     {promotions.length > 1 && <div className="store-hero__controls">
-                        <button type="button" className="store-icon-button" onClick={() => moveBanner(-1)}
-                            aria-label={ru ? 'Предыдущий баннер' : 'Oldingi banner'}><Icon name="left" size={18} /></button>
-                        <span aria-live="polite">{bannerIndex + 1} / {promotions.length}</span>
-                        <button type="button" className="store-icon-button" onClick={() => moveBanner(1)}
-                            aria-label={ru ? 'Следующий баннер' : 'Keyingi banner'}><Icon name="right" size={18} /></button>
+                        {promotions.map(({ id }, index) => <button type="button" key={id} aria-pressed={index === bannerIndex}
+                            aria-label={(ru ? 'Баннер ' : 'Banner ') + (index + 1)} onClick={() => setBannerId(id)} />)}
                     </div>}
                 </div>
             </section>
@@ -93,14 +92,28 @@ export default function HomePage() {
 
                 {productSection('new', ru ? 'Новинки' : 'Yangiliklar',
                     data?.sections.find(({ kind }) => kind === 'new')?.products, '/catalog?ordering=newest', true)}
-                {productSection('deals', ru ? 'Скидки и акции' : 'Chegirma va aksiyalar',
+                {promotions.some(({ link }) => link === '/catalog?deals=true') ? <section className="home-section" aria-labelledby="home-deals">
+                    <header className="home-section__heading"><h2 id="home-deals">{ru ? 'Скидки и акции' : 'Chegirma va aksiyalar'}</h2>
+                        <Link className="store-text-action" to="/catalog?deals=true">{viewAll}<Icon name="right" size={16} /></Link></header>
+                    <ul className="home-collection-grid home-promo-grid">
+                        {promotions.filter(({ link }) => link === '/catalog?deals=true').map(({ id, title, subtitle, image, link }) => <li key={id}>
+                            <Link className="home-collection home-promo" to={link}>
+                                <img src={productImageUrl(image)} alt="" loading="lazy" />
+                                <span>{title}{subtitle && <small>{subtitle}</small>}</span>
+                            </Link>
+                        </li>)}
+                    </ul>
+                </section> : productSection('deals', ru ? 'Скидки и акции' : 'Chegirma va aksiyalar',
                     data?.sections.find(({ kind }) => kind === 'deals')?.products, '/catalog?deals=true')}
                 {collectionSection(collections.filter(({ kind }) => kind !== 'recommendations'),
                     'store-collections', ru ? 'Подборки' : 'To‘plamlar')}
-                {collectionSection(collections.filter(({ kind }) => kind === 'recommendations'),
-                    'style-inspiration', ru ? 'Вдохновение' : 'Ilhom')}
-                {data?.brand.tagline && <footer className="home-store-info">
-                    <strong>{data.brand.name}</strong><p>{data.brand.tagline}</p>
+                {data?.contacts && Object.values(data.contacts).some(Boolean) && <footer className="home-store-info">
+                    {data.contacts.phone && <a href={'tel:' + data.contacts.phone.replace(/[^+0-9]/g, '')}><Icon name="phone" size={17} />{data.contacts.phone}</a>}
+                    {data.contacts.address && <span><Icon name="pin" size={17} />{data.contacts.address}</span>}
+                    {data.contacts.telegram && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(data.contacts.telegram) &&
+                        <a href={'https://t.me/' + data.contacts.telegram} target="_blank" rel="noreferrer"><Icon name="reviews" size={17} />Telegram</a>}
+                    {data.contacts.hours && <span><Icon name="info" size={17} />{data.contacts.hours}</span>}
+                    {data.contacts.terms && <span><Icon name="truck" size={17} />{data.contacts.terms}</span>}
                 </footer>}
             </div>
         </main>

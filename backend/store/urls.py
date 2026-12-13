@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from .views import orders, preferences, storefront, telegram_auth
+from .views import favorites, orders, preferences, storefront, telegram_auth
 from .views.catalog import CategoryViewSet, ProductViewSet
 
 app_name = 'store'
@@ -10,6 +10,8 @@ router.register('categories', CategoryViewSet, basename='category')
 router.register('products', ProductViewSet, basename='product')
 urlpatterns = router.urls + [
     path("storefront/", storefront.storefront),
+    path("favorites/", favorites.favorites),
+    path("favorites/<int:product_id>/", favorites.favorite),
     path("catalog/options/", storefront.catalog_options),
     path("checkout/options/", orders.checkout_options),
     path("orders/", orders.orders),

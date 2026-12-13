@@ -1,10 +1,11 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { CSSProperties, FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon'
 import CategoryIcon from '../components/CategoryIcon'
 import StoreDialog from '../components/StoreDialog'
 import { localizedColor } from '../utils/productDisplay'
 import ProductList from '../components/ProductList'
+import { useStorefront } from '../contexts/StorefrontContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { productApi, PaginatedResponse } from '../api/productApi'
 import { Product } from '../types/product'
@@ -15,6 +16,7 @@ interface Options {
     collections: { id: number; title: string }[]
     colors: { value: string; label: string }[]
     sizes: string[]
+    popularity?: boolean
 }
 
 const emptyOptions: Options = { categories: [], collections: [], colors: [], sizes: [] }
@@ -22,6 +24,8 @@ const filterNames = ['collection', 'color', 'size', 'min_price', 'max_price', 'a
 
 export default function CatalogPage() {
     const { language } = useLanguage()
+    const { data: storefront } = useStorefront()
+    const [categoriesOpen, setCategoriesOpen] = useState(true)
     const { id } = useParams()
     const [search] = useSearchParams()
     const navigate = useNavigate()
@@ -34,6 +38,7 @@ export default function CatalogPage() {
     const ru = language === 'ru'
     const path = new URLSearchParams(search)
     if (id) path.set('category', id)
+    const audience = path.get('audience') ?? ''
     if (!path.has('ordering')) path.set('ordering', 'newest')
     const query = path.toString()
     const key = [language, query, attempt].join('|')
@@ -41,7 +46,7 @@ export default function CatalogPage() {
     const error = state?.key === key && state.error
     const selectedCategory = options.categories.find((category) => String(category.id) === path.get('category'))
     const collection = options.collections.find((item) => String(item.id) === path.get('collection'))
-    const heading = ru ? 'Каталог товаров' : 'Mahsulotlar katalogi'
+    const heading = selectedCategory?.name ?? (ru ? 'Каталог товаров' : 'Mahsulotlar katalogi')
     const contextName = collection?.title ?? (path.get('deals') === 'true' ? (ru ? 'Скидки' : 'Chegirmalar') : undefined)
 
     useEffect(() => {
@@ -49,7 +54,7 @@ export default function CatalogPage() {
         async function loadOptions() {
             setOptionsError(false)
             try {
-                const response = await fetch('/api/catalog/options/?lang=' + language, { signal: controller.signal })
+                const response = await fetch('/api/catalog/options/?' + new URLSearchParams({ lang: language, audience }), { signal: controller.signal })
                 if (!response.ok) throw new Error('Filters unavailable')
                 const result: Options = await response.json()
                 if (!controller.signal.aborted) setOptions(result)
@@ -59,7 +64,7 @@ export default function CatalogPage() {
         }
         void loadOptions()
         return () => controller.abort()
-    }, [language, optionsAttempt])
+    }, [language, optionsAttempt, audience])
 
     useEffect(() => {
         const controller = new AbortController()
@@ -107,6 +112,8 @@ export default function CatalogPage() {
         ['newest', ru ? 'Сначала новые' : 'Avval yangilari'],
         ['price', ru ? 'Дешевле' : 'Arzonroq'],
         ['-price', ru ? 'Дороже' : 'Qimmatroq'],
+        ['-discount', ru ? 'Сначала с большей скидкой' : 'Kattaroq chegirmalar avval'],
+        ...(options.popularity ? [['-popularity', ru ? 'По популярности' : 'Ommabopligi bo‘yicha']] : []),
     ]
     const activeLabels = {
         collection: collection?.title ?? defaultValue('collection'),
@@ -132,22 +139,27 @@ export default function CatalogPage() {
         update(path)
     }
 
-    const primary = categoriesByParent.get(null) ?? []
-    const byId = new Map(options.categories.map((category) => [category.id, category]))
-    let selectedRoot = selectedCategory
-    const seen = new Set<number>()
-    while (selectedRoot?.parent != null && !seen.has(selectedRoot.id)) {
-        seen.add(selectedRoot.id)
-        selectedRoot = byId.get(selectedRoot.parent)
+    const ordered: Options['categories'] = []
+    const visited = new Set<number>()
+    function collect(parent: number | null) {
+        for (const category of categoriesByParent.get(parent) ?? []) {
+            if (visited.has(category.id)) continue
+            visited.add(category.id)
+            collect(category.id)
+            ordered.push(category)
+        }
     }
-    const subcategories = selectedRoot ? categoriesByParent.get(selectedRoot.id) ?? [] : []
-    const branch: Options['categories'] = []
-    let activeChild = selectedCategory
-    while (activeChild && activeChild.id !== selectedRoot?.id && !branch.includes(activeChild)) {
-        branch.unshift(activeChild)
-        activeChild = activeChild.parent === null ? undefined : byId.get(activeChild.parent)
+    collect(null)
+    const audiences = storefront?.audiences ?? []
+    const audienceLabels = {
+        women: ru ? 'Женщины' : 'Ayollar', men: ru ? 'Мужчины' : 'Erkaklar', children: ru ? 'Дети' : 'Bolalar',
     }
-    const levels = [subcategories, ...branch.map(({ id }) => categoriesByParent.get(id) ?? [])]
+
+    function setSearchTerm(term: string) {
+        if (term.trim()) path.set('search', term.trim())
+        else path.delete('search')
+        update(path)
+    }
 
     return (
         <main className="store-frame catalog-page">
@@ -155,24 +167,50 @@ export default function CatalogPage() {
                 <h1 className="store-heading">{heading}</h1>
                 {contextName && <p>{contextName}</p>}
             </header>
-            <nav className="catalog-primary" aria-label={categoryTitle}>
-                <button className="store-chip" type="button" aria-pressed={!openedCategory}
-                    onClick={() => selectCategory('')}>{allProducts}</button>
-                {primary.map(({ id, name }) => <button className="store-chip" type="button" key={id}
-                    aria-pressed={selectedRoot?.id === id} onClick={() => selectCategory(String(id))}>{name}</button>)}
-            </nav>
+            {audiences.length > 1 && <nav className="catalog-audience" aria-label={ru ? 'Аудитория' : 'Auditoriya'}>
+                {audiences.map((value) => <button type="button" className="store-chip" key={value}
+                    aria-pressed={audience === value} onClick={() => {
+                        if (audience === value) path.delete('audience')
+                        else path.set('audience', value)
+                        path.delete('category')
+                        update(path)
+                    }}>{audienceLabels[value]}</button>)}
+            </nav>}
+            <form className="catalog-search" role="search" onSubmit={(event) => {
+                event.preventDefault()
+                setSearchTerm(String(new FormData(event.currentTarget).get('search') ?? ''))
+            }}>
+                <button type="submit" className="store-icon-button catalog-search__submit"
+                    aria-label={ru ? 'Найти' : 'Qidirish'}><Icon name="search" size={19} /></button>
+                <input key={defaultValue('search')} name="search" type="search" maxLength={120}
+                    aria-label={ru ? 'Поиск по каталогу' : 'Katalog bo‘yicha qidiruv'}
+                    placeholder={ru ? 'Поиск товаров…' : 'Mahsulotlarni qidirish…'} defaultValue={defaultValue('search')} />
+                {path.has('search') && <button type="button" className="store-icon-button" onClick={() => setSearchTerm('')}
+                    aria-label={ru ? 'Очистить поиск' : 'Qidiruvni tozalash'}><Icon name="close" size={17} /></button>}
+            </form>
+            <div className="catalog-category-bar">
+                <button className="store-secondary" type="button" aria-expanded={categoriesOpen} aria-controls="catalog-category-tiles"
+                    aria-label={selectedCategory ? categoryTitle + ': ' + selectedCategory.name : undefined}
+                    onClick={() => setCategoriesOpen((value) => !value)}>
+                    <Icon name="package" size={21} /><span>{selectedCategory?.name ?? (ru ? 'Категория' : 'Kategoriya')}</span>
+                    <Icon name="down" size={16} />
+                </button>
+                {selectedCategory && <button type="button" className="store-text-action"
+                    onClick={() => selectCategory('')}>{allProducts}</button>}
+            </div>
             {optionsError && <p role="alert">{ru ? 'Категории недоступны' : 'Kategoriyalar yuklanmadi'}{' '}
-                <button className="store-secondary" type="button" onClick={() => setOptionsAttempt((value) => value + 1)}>
+                <button type="button" className="store-secondary" onClick={() => setOptionsAttempt((value) => value + 1)}>
                     {ru ? 'Повторить' : 'Qayta urinish'}
                 </button></p>}
-            {levels.filter((level) => level.length > 0).map((level) => <ul className="catalog-subcategories" key={level[0].parent}>
-                {level.map(({ id, name, slug }) => <li key={id}>
+            <ul id="catalog-category-tiles" hidden={!categoriesOpen} className="catalog-subcategories"
+                aria-label={categoryTitle} style={{ '--category-columns': Math.max(1, Math.floor(ordered.length / 8) * 4 + Math.min(4, ordered.length % 8)) } as CSSProperties}>
+                {ordered.map(({ id, name, slug }, index) => <li key={id}
+                    style={{ gridColumn: Math.floor(index / 8) * 4 + index % 4 + 1, gridRow: Math.floor(index % 8 / 4) + 1 }}>
                     <button type="button" aria-pressed={openedCategory === String(id)} onClick={() => selectCategory(String(id))}>
-                        <CategoryIcon slug={slug} />
-                        <span>{name}</span>
+                        <CategoryIcon slug={slug} /><span>{name}</span>
                     </button>
                 </li>)}
-            </ul>)}
+            </ul>
             <div className="catalog-controls">
                 <div className="catalog-toolbar">
                     <button type="button" className="store-secondary catalog-tool" aria-haspopup="dialog"
@@ -187,6 +225,13 @@ export default function CatalogPage() {
                         {defaultValue('ordering') !== 'newest' && <span className="catalog-tool__sort-active" aria-hidden="true" />}
                     </button>
                 </div>
+            </div>
+            <div className="catalog-quick">
+                <button type="button" className="store-chip" aria-pressed={path.get('deals') === 'true'} onClick={() => {
+                    if (path.get('deals') === 'true') path.delete('deals')
+                    else path.set('deals', 'true')
+                    update(path)
+                }}><Icon name="discount" size={15} />{ru ? 'Акции и скидки' : 'Aksiya va chegirmalar'}</button>
             </div>
             {(active.length > 0 || path.has('search')) && <div className="catalog-active">
                 {[...(path.has('search') ? ['search' as const] : []), ...active].map((name) => {

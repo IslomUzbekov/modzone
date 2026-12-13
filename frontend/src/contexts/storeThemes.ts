@@ -8,7 +8,7 @@ type Palette = {
 
 type Design = {
     name: string; description: Record<'ru' | 'uz', string>; icons: IconFamily
-    body: string; heading: string; preview: readonly string[]; light: Palette; dark: Palette
+    body: string; heading: string; editorial?: string; preview: readonly string[]; light: Palette; dark: Palette
 }
 
 const light: Palette = {
@@ -25,8 +25,9 @@ const dark: Palette = {
 export const storeThemes = {
     essential: {
         name: 'Essential', description: { ru: 'Современный минимализм', uz: 'Zamonaviy minimalizm' },
-        body: 'Manrope', heading: 'Manrope', icons: 'lineal', preview: ['#ffffff', '#f0f0f0', '#191919'],
-        light, dark,
+        body: 'Manrope', heading: 'Manrope', editorial: 'Georgia', icons: 'lineal', preview: ['#ffffff', '#f0f0f0', '#191919'],
+        light: { ...light, paper: '#faf7f5', surface: '#efebe9', elevated: '#fffefd', line: '#ded9d6', sale: '#995d57' },
+        dark,
     },
     maison: {
         name: 'Maison', description: { ru: 'Утончённый модный бутик', uz: 'Nafis moda butigi' },

@@ -6,7 +6,7 @@ import { getTelegramApp } from '../utils/telegram'
 type Theme = 'light' | 'dark'
 const key = 'modzone_theme'
 const query = '(prefers-color-scheme: dark)'
-const ThemeContext = createContext<{ theme: Theme; design: ReturnType<typeof resolveStoreTheme>; toggle: () => void; returnsToSystem?: boolean }>({ theme: 'light', design: resolveStoreTheme(null), toggle: () => undefined })
+const ThemeContext = createContext<{ theme: Theme; design: ReturnType<typeof resolveStoreTheme>; toggle: () => void }>({ theme: 'light', design: resolveStoreTheme(null), toggle: () => undefined })
 
 function preference(): Theme | undefined {
     try {
@@ -27,7 +27,6 @@ export function StoreThemeProvider({ children }: { children: ReactNode }) {
     const [selected, setSelected] = useState(preference)
     const [automatic, setAutomatic] = useState(automaticTheme)
     const theme = selected ?? automatic
-    const returnsToSystem = selected === automatic
     useEffect(() => {
         const refresh = () => setAutomatic(automaticTheme())
         const media = window.matchMedia?.(query)
@@ -45,14 +44,13 @@ export function StoreThemeProvider({ children }: { children: ReactNode }) {
     }, [design, theme])
 
     const toggle = () => {
-        const next = returnsToSystem ? undefined : theme === 'dark' ? 'light' : 'dark'
+        const next = theme === 'dark' ? 'light' : 'dark'
         setSelected(next)
         try {
-            if (next) localStorage.setItem(key, next)
-            else localStorage.removeItem(key)
+            localStorage.setItem(key, next)
         } catch { /* The current session still uses the chosen theme. */ }
     }
-    return <ThemeContext.Provider value={{ theme, design, toggle, returnsToSystem }}>{children}</ThemeContext.Provider>
+    return <ThemeContext.Provider value={{ theme, design, toggle }}>{children}</ThemeContext.Provider>
 }
 
 export const useStoreTheme = () => useContext(ThemeContext)

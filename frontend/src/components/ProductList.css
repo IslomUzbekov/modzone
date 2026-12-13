@@ -64,3 +64,28 @@
     .product-card__title { font-size: .87rem; }
     .product-card__body .price-display { font-size: .95rem; }
 }
+
+.product-card { position: relative; }
+.product-card > .store-favorite { position: absolute; right: 0; top: 0; width: 44px; height: 44px; }
+.product-list:not(.product-list--rail) { column-gap: 10px; }
+.product-list:not(.product-list--rail) .product-card__media { border-radius: var(--card-frame, 26px 12px 12px 12px); }
+.product-card__discount { position: absolute; bottom: 0; left: 0; padding: 3px 9px; border-radius: 0 10px 0 0;
+    font-size: .73rem; background: var(--sale, #a92328); color: var(--paper, #fff); font-weight: 700; }
+.product-card__title { font-weight: 500; letter-spacing: -.015em; }
+.product-card__body .price-display { font-size: clamp(.95rem, 3.8vw, 1.05rem); }
+.home-section .product-list--rail { grid-auto-columns: max(84px, 24%); column-gap: 7px; padding: 0; }
+.home-section .product-list--rail .product-card__media { border-radius: 13px; }
+@media (min-width: 768px) { .home-section .product-list--rail { grid-auto-columns: min(25%, 220px); } }
+
+.product-card__link, .product-card__body { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.product-card__title { font-size: .875rem; }
+.product-card__body .price-display { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(1.25em, auto));
+    gap: 1px; font-size: .975rem; font-weight: 700; min-width: 0; }
+.product-card__body .price-display > :is(.price-display__current, .price-display__muted) {
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.25; min-width: 0; }
+.product-card__body .price-display__muted:not(.price-display__current) { font-size: .72rem; }
+.product-card__discount { padding: 2px 7px; font-size: .68rem; }
+.product-card[data-image-only] > .store-favorite::before { inset: 9px; }
+.home-section[aria-labelledby='home-deals'] .product-list--rail { grid-auto-columns: clamp(141px, 45%, 185px); column-gap: 11px; }
+.home-section[aria-labelledby='home-deals'] .product-card__body .price-display { font-size: .92rem; }
+.home-section[aria-labelledby='home-deals'] .product-card__media { aspect-ratio: 4 / 3; }
