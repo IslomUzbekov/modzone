@@ -8,7 +8,8 @@ from django.http import HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
-from django.utils.html import format_html
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
@@ -20,6 +21,7 @@ from .models import (
     OrderEvent,
     OrderItem,
     OrderNotification,
+    ProductReview,
     StoreSettings,
     Product,
     ProductImage,
@@ -286,6 +288,41 @@ class ProductAdmin(admin.ModelAdmin):
             "store/admin/product_color_choices.js",
             "store/admin/product_variant_presets.js",
         )
+
+@admin.register(ProductReview)
+class ProductReviewAdmin(admin.ModelAdmin):
+    list_display = ("product", "customer", "rating", "status", "updated_at")
+    list_filter = ("status", "rating", ("product", admin.RelatedOnlyFieldListFilter))
+    list_select_related = ("product", "customer")
+    readonly_fields = ("product", "customer", "purchase", "rating", "text", "created_at", "updated_at", "photos")
+    fields = (*readonly_fields, "status", "seller_response")
+    actions = ("publish_reviews", "reject_reviews")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Фотографии")
+    def photos(self, obj):
+        return format_html_join(" ", '<a href="{}"><img src="{}" width="100" loading="lazy" alt=""></a>', (
+            (url, url) for url in (reverse("store:review-photo", args=(photo.pk,)) for photo in obj.photos.all())
+        ))
+
+    def save_model(self, request, obj, form, change):
+        fields = set(form.changed_data) & {"status", "seller_response"}
+        if fields:
+            obj.save(update_fields=fields | {"updated_at"})
+
+    @admin.action(description="Опубликовать выбранные отзывы", permissions=["change"])
+    def publish_reviews(self, request, queryset):
+        queryset.update(status=ProductReview.Status.PUBLISHED, updated_at=timezone.now())
+
+    @admin.action(description="Отклонить выбранные отзывы", permissions=["change"])
+    def reject_reviews(self, request, queryset):
+        queryset.update(status=ProductReview.Status.REJECTED, updated_at=timezone.now())
+
 
 class OrderItemInline(admin.TabularInline):
     model = OrderItem

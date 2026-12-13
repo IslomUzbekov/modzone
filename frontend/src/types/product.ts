@@ -21,6 +21,8 @@ export interface Product {
     id: number
     name: string
     description: string
+    review_average?: number | null
+    review_count?: number
     compare_at_price?: string | null
     discount_percent?: number | null
     price: string | null
@@ -34,5 +36,5 @@ export interface Product {
 }
 
 
-export type ProductPreview = Pick<Product, 'id' | 'name' | 'price' | 'image' | 'stock' | 'compare_at_price' | 'discount_percent'>
+export type ProductPreview = Pick<Product, 'id' | 'name' | 'price' | 'image' | 'stock' | 'compare_at_price' | 'discount_percent' | 'review_average' | 'review_count'>
     & Partial<Pick<Product, 'images' | 'variants'>>

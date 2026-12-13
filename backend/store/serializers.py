@@ -1,3 +1,5 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from rest_framework import serializers
 
 from .models import (
@@ -87,6 +89,8 @@ class ProductSerializer(serializers.ModelSerializer):
     compare_at_price = serializers.SerializerMethodField()
     discount_percent = serializers.SerializerMethodField()
     image = serializers.SerializerMethodField()
+    review_average = serializers.SerializerMethodField()
+    review_count = serializers.SerializerMethodField()
     currency = serializers.CharField(default="UZS", read_only=True)
 
     class Meta:
@@ -105,8 +109,19 @@ class ProductSerializer(serializers.ModelSerializer):
             "currency",
             "variants",
             "images",
+            "review_average",
+            "review_count",
         )
         read_only_fields = fields
+
+    def get_review_average(self, obj):
+        average = getattr(obj, "review_average", None)
+        if average is None:
+            return None
+        return float(Decimal(str(average)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+    def get_review_count(self, obj):
+        return getattr(obj, "review_count", None) or 0
 
     def _display_variant(self, obj):
         return min(obj.public_variants, key=lambda variant: (variant.stock_qty <= 0, variant.price, variant.pk), default=None)
@@ -137,5 +152,5 @@ class ProductSerializer(serializers.ModelSerializer):
 
 class ProductCardSerializer(ProductSerializer):
     class Meta(ProductSerializer.Meta):
-        fields = ("id", "name", "price", "image", "stock", "compare_at_price", "discount_percent")
+        fields = ("id", "name", "price", "image", "stock", "compare_at_price", "discount_percent", "review_average", "review_count")
         read_only_fields = fields

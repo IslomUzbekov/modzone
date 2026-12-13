@@ -296,6 +296,8 @@ class CatalogTests(APITestCase):
                 "discount_percent",
             },
         )
+        self.assertIsNone(item["review_average"])
+        self.assertEqual(item["review_count"], 0)
         self.assertNotIn("is_published", item)
         self.assertEqual(len(item["images"]), 2)
         self.assertEqual(item["images"][0]["alt"], "Front")

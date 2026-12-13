@@ -90,8 +90,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return <AuthContext.Provider value={{ ...state, loading, retry, browserLogin, logout }}>{children}</AuthContext.Provider>
 }
 
+export function useOptionalAuth(): AuthState | null {
+    return useContext(AuthContext)
+}
+
 export function useAuth(): AuthState {
-    const value = useContext(AuthContext)
+    const value = useOptionalAuth()
     if (!value) throw new Error('useAuth requires AuthProvider')
     return value
 }

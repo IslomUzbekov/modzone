@@ -63,6 +63,7 @@ def order_data(order):
                        "free" if not order.delivery_fee else "priced"),
         "total": money(order.total_price),
         "items": [{
+            **({"product_id": item.product_id} if order.status == Order.Status.DELIVERED else {}),
             "name": item.product_name, "color": item.color, "size": item.size,
             "quantity": item.quantity, "price": money(item.price),
             "subtotal": money(item.line_subtotal),

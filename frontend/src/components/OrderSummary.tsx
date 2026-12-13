@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Language } from '../contexts/LanguageContext'
 import { orderLabels, ShopperOrder } from '../types/shopperOrder'
 import { formatProductPrice, localizedColor } from '../utils/productDisplay'
@@ -18,7 +19,10 @@ export function OrderSummary({ order, language }: { order: ShopperOrder; languag
             </header>
             <ul className="order-summary__items">
                 {order.items.map((item, index) => <li key={index}>
-                    <div><strong>{item.name}</strong><small>{[localizedColor(item.color, language), item.size, '× ' + item.quantity].filter(Boolean).join(' · ')}</small></div>
+                    <div><strong>{item.name}</strong><small>{[localizedColor(item.color, language), item.size, '× ' + item.quantity].filter(Boolean).join(' · ')}</small>
+                        {order.status === 'delivered' && item.product_id && <Link to={'/product/' + item.product_id + '#reviews'}>
+                            {ru ? 'Оставить отзыв' : 'Sharh yozish'}
+                        </Link>}</div>
                     <span>{money(item.subtotal)}</span>
                 </li>)}
             </ul>

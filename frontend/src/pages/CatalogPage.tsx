@@ -112,6 +112,8 @@ export default function CatalogPage() {
         ['newest', ru ? 'Сначала новые' : 'Avval yangilari'],
         ['price', ru ? 'Дешевле' : 'Arzonroq'],
         ['-price', ru ? 'Дороже' : 'Qimmatroq'],
+        ['-rating', ru ? 'По рейтингу' : 'Reyting bo‘yicha'],
+        ['-reviews', ru ? 'По количеству отзывов' : 'Sharhlar soni bo‘yicha'],
         ['-discount', ru ? 'Сначала с большей скидкой' : 'Kattaroq chegirmalar avval'],
         ...(options.popularity ? [['-popularity', ru ? 'По популярности' : 'Ommabopligi bo‘yicha']] : []),
     ]

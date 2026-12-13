@@ -5,13 +5,14 @@ from uuid import uuid4
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import IntegrityError, connections, models, router, transaction
 from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from .audiences import Audience, validate_audiences
+from .review_media import ReviewStorage
 from .storefront_themes import StorefrontTheme
 
 
@@ -491,6 +492,43 @@ class OrderItem(models.Model):
 
     def get_total_price(self) -> Decimal:
         return self.price * self.quantity
+
+class ProductReview(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "На модерации"
+        PUBLISHED = "published", "Опубликован"
+        REJECTED = "rejected", "Отклонён"
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="reviews")
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    purchase = models.ForeignKey(OrderItem, on_delete=models.SET_NULL, null=True, editable=False)
+    rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    text = models.TextField(max_length=2000, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    seller_response = models.TextField(max_length=2000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("product", "customer"), name="unique_product_customer_review"),
+            models.CheckConstraint(condition=models.Q(rating__range=(1, 5)), name="review_rating_1_to_5"),
+        ]
+        indexes = [models.Index(fields=("product", "status"), name="product_review_status_idx")]
+
+
+class ReviewPhoto(models.Model):
+    review = models.ForeignKey(ProductReview, on_delete=models.CASCADE, related_name="photos")
+    image = models.FileField(upload_to="photos/", storage=ReviewStorage(), max_length=80)
+
+
+def delete_review_photo_file(sender, instance, **kwargs):
+    if instance.image:
+        storage, name = instance.image.storage, instance.image.name
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+models.signals.post_delete.connect(delete_review_photo_file, sender=ReviewPhoto)
 
 
 class TelegramProfile(models.Model):

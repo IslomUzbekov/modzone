@@ -1,3 +1,4 @@
+import ProductReviews from '../components/ProductReviews'
 import { isAxiosError } from 'axios'
 import { CSSProperties, ReactNode, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -250,10 +251,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                     <summary><Icon name="info" size={19} />{language === 'ru' ? 'Описание' : 'Tavsif'}<Icon name="right" size={16} /></summary>
                     <p className="product-details__description">{product.description}</p>
                 </details>}
-                <section className="product-details__information product-details__reviews">
-                    <h2>{language === 'ru' ? 'Отзывы' : 'Sharhlar'}</h2>
-                    <p>{language === 'ru' ? 'Отзывов пока нет.' : 'Hozircha sharhlar yo‘q.'}</p>
-                </section>
+                <ProductReviews productId={product.id} language={language} />
             </div>
         </article>
     )

@@ -8,15 +8,16 @@ export class StorefrontError extends Error {
 export async function storefrontRequest<T>(
     path: string, options?: { csrf: string; body?: unknown; idempotencyKey?: string; method?: "POST" | "PUT" | "DELETE" },
 ): Promise<T> {
+    const form = options?.body instanceof FormData ? options.body : undefined
     const response = await fetch('/api/' + path, {
         credentials: 'same-origin',
         cache: 'no-store',
         headers: {
             Accept: 'application/json',
-            ...(options ? { 'Content-Type': 'application/json', 'X-CSRFToken': options.csrf } : {}),
+            ...(options ? { 'X-CSRFToken': options.csrf, ...(form ? {} : { 'Content-Type': 'application/json' }) } : {}),
             ...(options?.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
         },
-        ...(options ? { method: options.method ?? 'POST', body: JSON.stringify(options.body ?? {}) } : {}),
+        ...(options ? { method: options.method ?? 'POST', body: form ?? JSON.stringify(options.body ?? {}) } : {}),
     })
     if (!response.ok) {
         const data = await response.json().catch(() => null)

@@ -13,7 +13,7 @@ export interface ShopperOrder {
     delivery_terms: string
     address: string
     transfer_instructions: string
-    items: { name: string; color: string; size: string; quantity: number; price: string; subtotal: string }[]
+    items: { product_id?: number | null; name: string; color: string; size: string; quantity: number; price: string; subtotal: string }[]
 }
 
 export const orderLabels = {

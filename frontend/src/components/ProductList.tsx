@@ -4,6 +4,7 @@ import { Language } from '../contexts/LanguageContext'
 import { ProductPreview } from '../types/product'
 import { colorSwatch, localizedColor, normalizeColor, productImageUrl } from '../utils/productDisplay'
 import FavoriteButton from './FavoriteButton'
+import Icon from './Icon'
 import PriceDisplay from './PriceDisplay'
 import './ProductList.css'
 
@@ -45,6 +46,11 @@ const ProductCard = ({ product, language, titleTag: Title, onSelect, imageOnly }
                     <PriceDisplay price={product.price} previous={product.compare_at_price}
                         language={language} />
                     <div className="product-card__meta">
+                    {product.review_average != null && !!product.review_count && <span className="product-card__rating">
+                        <Icon name="star" size={15} />{product.review_average.toLocaleString(ru ? 'ru-RU' : 'uz-UZ', {
+                            minimumFractionDigits: 1, maximumFractionDigits: 1,
+                        })} ({product.review_count})
+                    </span>}
                     {colors.size > 0 && <div className="product-card__colors">
                         {Array.from(colors).slice(0, 5).map(([key, label]) => <span key={key} role="img" aria-label={label} title={label}
                             style={{ backgroundColor: colorSwatch(key) }}>{colorSwatch(key) ? null : label.slice(0, 1)}</span>)}

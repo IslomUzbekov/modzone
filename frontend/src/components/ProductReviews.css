@@ -1,0 +1,17 @@
+.product-card__rating, .review-stats strong {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+}
+.product-details__reviews { scroll-margin-top: 8rem; overflow-wrap: anywhere; }
+.review-stats, .review-form, .review-own, .review-entry { display: grid; gap: .55rem; margin-block: .75rem; }
+.review-distribution { max-inline-size: 19rem; }
+.review-distribution > div { display: grid; grid-template-columns: 1.1em 1fr 2.2em; gap: .5rem; align-items: center; }
+.review-distribution meter { inline-size: 100%; }
+.review-photos { display: flex; flex-wrap: wrap; gap: .5rem; }
+.review-photos img { display: block; inline-size: 4.5rem; aspect-ratio: 1; object-fit: cover; border-radius: .5rem; }
+.review-entry { padding-block: .75rem; border-top: 1px solid var(--store-border, currentColor); }
+.review-entry p, .review-own p { margin: 0; white-space: pre-wrap; }
+.review-form label, .review-own label { display: grid; gap: .25rem; max-inline-size: 100%; }
+.review-form textarea, .review-form select { font: inherit; color: inherit; background: var(--store-surface, transparent); padding: .45rem; }
+.review-own > button { justify-self: start; }

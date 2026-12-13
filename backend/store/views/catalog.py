@@ -2,7 +2,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.db.models import (
-    Case, DecimalField, Exists, ExpressionWrapper, F, Func, JSONField, OuterRef,
+    Avg, Case, Count, DecimalField, Exists, ExpressionWrapper, F, Func, JSONField, OuterRef,
     Prefetch, Q, Subquery, Sum, Value, When,
 )
 
@@ -13,7 +13,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from store.models import Category, Order, OrderItem, Product, ProductVariant, StorefrontBrand, normalize_color
+from store.models import Category, Order, OrderItem, Product, ProductReview, ProductVariant, StorefrontBrand, normalize_color
 from store.serializers import CategorySerializer, ProductSerializer
 
 
@@ -39,7 +39,13 @@ def public_variants():
 
 
 def product_cards(queryset, variants):
-    return queryset.prefetch_related(
+    reviews = ProductReview.objects.filter(
+        product_id=OuterRef("pk"), status=ProductReview.Status.PUBLISHED,
+    ).order_by().values("product_id")
+    return queryset.annotate(
+        review_average=Subquery(reviews.annotate(average=Avg("rating")).values("average")),
+        review_count=Subquery(reviews.annotate(total=Count("pk")).values("total")),
+    ).prefetch_related(
         Prefetch("variants", queryset=variants, to_attr="public_variants"), "images",
     )
 
@@ -76,7 +82,7 @@ class CatalogFilters(serializers.Serializer):
     min_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
     max_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
     availability = serializers.ChoiceField(choices=("in_stock", "out_of_stock"), required=False)
-    ordering = serializers.ChoiceField(choices=("newest", "price", "-price", "-discount", "-popularity"), required=False)
+    ordering = serializers.ChoiceField(choices=("newest", "price", "-price", "-discount", "-popularity", "-rating", "-reviews"), required=False)
     audience = serializers.ChoiceField(choices=Audience.values, required=False)
     deals = serializers.BooleanField(required=False)
 
@@ -138,9 +144,13 @@ class ProductViewSet(ReadOnlyModelViewSet):
         if filters.keys() & {"color", "size", "min_price", "max_price", "availability"} or filters.get("deals"):
             queryset = queryset.filter(Exists(variants.filter(product_id=OuterRef("pk"))))
 
+        queryset = product_cards(queryset, variants)
         order = filters.get("ordering")
         if order == "newest":
             queryset = queryset.order_by("-created_at", "-pk")
+        elif order in {"-rating", "-reviews"}:
+            field = "review_average" if order == "-rating" else "review_count"
+            queryset = queryset.order_by(F(field).desc(nulls_last=True), "-created_at", "-pk")
         elif order == "-popularity":
             sold = completed_sales().filter(product_id=OuterRef("pk")).order_by().values("product_id")
             queryset = queryset.annotate(units_sold=Subquery(sold.annotate(units=Sum("quantity")).values("units"))).order_by(
@@ -164,4 +174,4 @@ class ProductViewSet(ReadOnlyModelViewSet):
                 F("display_price").desc(nulls_last=True) if order == "-price" else F("display_price").asc(nulls_last=True),
                 "pk",
             )
-        return product_cards(queryset, variants)
+        return queryset
