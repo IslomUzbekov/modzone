@@ -17,6 +17,10 @@ TRANSITIONS = {
 TERMINAL = {S.DELIVERED, S.CANCELLED, S.FAILED, S.REFUSED}
 
 
+def requires_refund_before_cancellation(order):
+    return order.payment_status == Order.PaymentStatus.VERIFIED
+
+
 def _restore(order):
     if order.stock_restored:
         return False
@@ -78,6 +82,8 @@ def manage_order(pk, actor, operation, *, amount=None, note=""):
         if not _restore(order):
             return order
     else:
+        if operation == S.CANCELLED and requires_refund_before_cancellation(order):
+            raise OrderError("paid_order_cancellation_forbidden")
         if operation == previous and operation in {S.CANCELLED, S.REFUSED, S.FAILED}:
             return order
         if operation not in TRANSITIONS.get(previous, set()):

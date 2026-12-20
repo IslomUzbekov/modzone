@@ -33,7 +33,7 @@ from .models import (
     normalize_color,
 )
 from .services.checkout import OrderError
-from .services.order_lifecycle import TERMINAL, TRANSITIONS, manage_order
+from .services.order_lifecycle import TERMINAL, TRANSITIONS, manage_order, requires_refund_before_cancellation
 
 
 
@@ -353,7 +353,10 @@ class OrderOperationForm(forms.Form):
 
     def __init__(self, *args, order, **kwargs):
         super().__init__(*args, **kwargs)
-        choices = [(value, label) for value, label in Order.Status.choices if value in TRANSITIONS.get(order.status, set())]
+        transitions = TRANSITIONS.get(order.status, set())
+        if requires_refund_before_cancellation(order):
+            transitions = transitions - {Order.Status.CANCELLED}
+        choices = [(value, label) for value, label in Order.Status.choices if value in transitions]
         if order.total_price is None and order.fulfillment == Order.Fulfillment.DELIVERY and order.status not in TERMINAL:
             choices.append(("confirm_fee", "Подтвердить стоимость доставки"))
         if (order.total_price is not None and order.payment_status == Order.PaymentStatus.UNPAID
@@ -413,6 +416,7 @@ class OrderAdmin(admin.ModelAdmin):
                 manage_order(pk, request.user, **form.cleaned_data)
             except OrderError as error:
                 messages_by_code = {
+                    "paid_order_cancellation_forbidden": "Оплата подтверждена. Прямая отмена недоступна.",
                     "delivery_fee_pending": "Сначала подтвердите стоимость доставки.",
                     "wrong_fulfillment": "Действие не подходит к способу получения.",
                     "delivery_reason_required": "Укажите причину.",
