@@ -418,7 +418,7 @@ class Order(models.Model):
     STATUS_CHOICES = [("pending", "Ожидает оплаты"), ("paid", "Оплачен"),
                       ("shipped", "Отправлен"), *Status.choices]
 
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, null=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
@@ -443,7 +443,10 @@ class Order(models.Model):
     delivery_note = models.CharField(max_length=500, blank=True)
 
     class Meta:
-        permissions = [("confirm_payment", "Can confirm incoming payments")]
+        permissions = [
+            ("confirm_payment", "Can confirm incoming payments"),
+            ("view_customer_contacts", "Can view customer contacts"),
+        ]
         constraints = [
             models.UniqueConstraint(fields=("user", "idempotency_key"), name="unique_order_request"),
             models.CheckConstraint(
@@ -538,7 +541,7 @@ class TelegramProfile(models.Model):
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="telegram_profile",
     )
-    telegram_id = models.PositiveBigIntegerField(unique=True)
+    telegram_id = models.PositiveBigIntegerField(unique=True, null=True)
     welcome_completed = models.BooleanField(default=False)
     browser_subject = models.CharField(max_length=255, null=True, unique=True)
     can_message = models.BooleanField(default=False)
@@ -547,6 +550,20 @@ class TelegramProfile(models.Model):
     notify_delivery = models.BooleanField(default=False)
     notify_marketing = models.BooleanField(default=False)
     notification_language = models.CharField(max_length=2, choices=[("ru", "Русский"), ("uz", "O‘zbekcha")], default="uz")
+
+
+class CustomerAnonymization(models.Model):
+    class Reason(models.TextChoices):
+        CUSTOMER_REQUEST = "customer_request", "Запрос клиента"
+        AUTHORIZED_CORRECTION = "authorized_correction", "Согласованное исправление"
+
+    customer = models.OneToOneField(User, on_delete=models.PROTECT, related_name="anonymization")
+    actor = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=24, choices=Reason.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        permissions = [("anonymize_customer", "Can anonymize customers")]
 
 
 class TelegramLoginProof(models.Model):

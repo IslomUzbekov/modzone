@@ -3,6 +3,8 @@ from uuid import uuid4
 
 from django import forms
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import User
 from django.contrib.admin.widgets import AdminTextInputWidget
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models, transaction
@@ -20,6 +22,7 @@ from .audiences import Audience
 from .storefront_themes import PREVIEWS, StorefrontTheme
 from .models import (
     Category,
+    CustomerAnonymization,
     FinancialCase,
     Order,
     OrderEvent,
@@ -38,6 +41,7 @@ from .models import (
     normalize_color,
 )
 from .services.checkout import OrderError
+from .services.customer_data import anonymize_customer, can_anonymize, can_view_customer_contacts
 from .services.financial_cases import manage_case
 from .services.financial_reporting import can_view_financial_report, financial_report
 from .services.order_events import log_financial_denial
@@ -446,9 +450,26 @@ class OrderOperationForm(forms.Form):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("number", "customer_name", "status", "payment_status", "fulfillment", "total_price", "created_at")
+    list_display = ("number", "status", "payment_status", "fulfillment", "total_price", "created_at")
+    contact_fields = ("user", "customer_name", "phone", "address", "comment", "delivery_note")
     list_filter = ("status", "payment_status", "fulfillment", "payment_method")
-    search_fields = ("=pk", "customer_name", "phone", "items__product_name")
+    search_fields = ("=pk", "items__product_name")
+
+    def get_exclude(self, request, obj=None):
+        if not can_view_customer_contacts(request.user):
+            return (*self.exclude, *self.contact_fields)
+        return self.exclude
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if not can_view_customer_contacts(request.user):
+            return tuple(field for field in fields if field not in self.contact_fields)
+        return fields
+
+    def get_search_fields(self, request):
+        if can_view_customer_contacts(request.user):
+            return (*self.search_fields, "customer_name", "phone")
+        return self.search_fields
     inlines = (OrderItemInline, OrderEventInline)
     exclude = ("request_digest", "idempotency_key")
     readonly_fields = ("number",) + tuple(
@@ -749,3 +770,49 @@ class FinancialCaseAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+class AnonymizationForm(forms.Form):
+    reason = forms.ChoiceField(label="Основание обезличивания", choices=CustomerAnonymization.Reason.choices)
+
+
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class ProtectedUserAdmin(UserAdmin):
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    def has_delete_permission(self, request, obj=None):
+        return bool(obj and obj.is_staff and super().has_delete_permission(request, obj))
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and not (obj and hasattr(obj, "anonymization"))
+
+    def get_urls(self):
+        return [
+            path("<int:pk>/anonymize/", self.admin_site.admin_view(self.anonymize), name="store_customer_anonymize"),
+            *super().get_urls(),
+        ]
+
+    def anonymize(self, request, pk):
+        if not can_anonymize(request.user):
+            raise PermissionDenied
+        customer = get_object_or_404(User, pk=pk, is_staff=False, is_superuser=False)
+        form = AnonymizationForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            try:
+                anonymize_customer(customer.pk, request.user, form.cleaned_data["reason"])
+            except OrderError as error:
+                if error.code == "forbidden":
+                    raise PermissionDenied from error
+                form.add_error(None, "Сначала закройте активные заказы, финансовые исключения и отправку уведомлений.")
+            else:
+                return HttpResponseRedirect(request.path)
+        return TemplateResponse(request, "admin/store/customer_anonymize.html", {
+            **self.admin_site.each_context(request), "title": "Обезличивание клиента",
+            "customer_id": customer.pk, "completed": hasattr(customer, "anonymization"), "form": form,
+        })

@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Внутренний номер клиента {{ customer_id }}</p>
+{% if completed %}<p>Обезличивание выполнено.</p>{% else %}
+<p>Операция удаляет контакты и отзывает доступ. История заказов сохраняется.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Обезличить</button></form>
+{% endif %}
+{% endblock %}

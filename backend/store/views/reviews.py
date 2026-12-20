@@ -3,6 +3,7 @@ from io import BytesIO
 from uuid import uuid4
 
 from PIL import Image, ImageOps
+from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Count
@@ -118,6 +119,8 @@ def own_review(request, product_id):
     fields = ReviewInput(data=request.data)
     fields.is_valid(raise_exception=True)
     with transaction.atomic():
+        if not User.objects.select_for_update().only("is_active").get(pk=request.user.pk).is_active:
+            return private({"code": "sign_in"}, status=403)
         review, created = own.select_for_update().get_or_create(
             product=product, customer=request.user, defaults={"purchase": purchase, **fields.validated_data},
         )
@@ -154,6 +157,8 @@ def own_photo(request, product_id, photo_id=None):
     if (request.method == "DELETE") != (photo_id is not None):
         return private(status=405)
     with transaction.atomic():
+        if not User.objects.select_for_update().only("is_active").get(pk=request.user.pk).is_active:
+            return private({"code": "sign_in"}, status=403)
         review = get_object_or_404(
             ProductReview.objects.select_for_update(),
             product_id=product_id, customer=request.user,

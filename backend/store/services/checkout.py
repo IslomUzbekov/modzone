@@ -40,7 +40,8 @@ def place_order(user, key, data):
     digest = hashlib.sha256(canonical.encode()).hexdigest()
 
     # Serialize retries by buyer without reserving stock twice.
-    User.objects.select_for_update().only("pk").get(pk=user.pk)
+    if not User.objects.select_for_update().only("is_active").get(pk=user.pk).is_active:
+        raise OrderError("customer_inactive")
     previous = Order.objects.filter(user=user, idempotency_key=key).first()
     if previous:
         if previous.request_digest != digest:

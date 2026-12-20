@@ -9,7 +9,7 @@ from django.test import TransactionTestCase
 class RefundMigrationTests(TransactionTestCase):
     def test_preserves_legacy_order_and_payment_history_without_creating_refunds(self):
         old = [("store", "0019_welcome_completion")]
-        new = [("store", "0022_financial_audit")]
+        new = [("store", "0023_protect_customer_data")]
         executor = MigrationExecutor(connection)
         executor.migrate(old)
         self.addCleanup(self.restore_latest)
@@ -35,6 +35,8 @@ class RefundMigrationTests(TransactionTestCase):
         saved = order_model.objects.get(pk=documented.pk)
         self.assertEqual((saved.status, saved.payment_status, saved.total_price), ("cancelled", "verified", Decimal("31")))
         self.assertEqual(saved.idempotency_key, documented.idempotency_key)
+        self.assertEqual(saved.user_id, user.pk)
+        self.assertFalse(apps.get_model("store", "CustomerAnonymization").objects.exists())
         self.assertTrue(saved.stock_restored)
         saved_event = apps.get_model("store", "OrderEvent").objects.get(pk=event.pk)
         self.assertEqual(saved_event.actor_id, operator.pk)

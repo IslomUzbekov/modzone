@@ -81,9 +81,11 @@ def _profile(request, identifier, first, last="", subject=None, can_message=Fals
             username=f"telegram_{uuid4().hex}", first_name=_name(first), last_name=_name(last),
         )},
     )
-    profile = TelegramProfile.objects.select_for_update().select_related("user").get(pk=profile.pk)
-    if not profile.user.is_active or profile.user.is_staff or profile.user.is_superuser:
+    user = User.objects.select_for_update().get(pk=profile.user_id)
+    profile = TelegramProfile.objects.select_for_update().filter(pk=profile.pk, telegram_id=identifier).first()
+    if profile is None or not user.is_active or user.is_staff or user.is_superuser:
         raise LoginError
+    profile.user = user
     changed = []
     if subject:
         if profile.browser_subject and profile.browser_subject != subject:

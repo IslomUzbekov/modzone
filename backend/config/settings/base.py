@@ -192,3 +192,15 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+
+# Keep query parameters, including OAuth callbacks and customer searches, out of Django access logs.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"request_query": {"()": "config.request_logging.RequestQueryFilter"}},
+    "formatters": {"http": {"()": "django.utils.log.ServerFormatter", "format": "[{server_time}] {message}", "style": "{"}},
+    "handlers": {"safe_server": {
+        "class": "logging.StreamHandler", "filters": ["request_query"], "formatter": "http",
+    }},
+    "loggers": {"django.server": {"handlers": ["safe_server"], "level": "INFO", "propagate": False}},
+}
