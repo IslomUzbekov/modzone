@@ -1,10 +1,10 @@
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
-from store.models import Order, ProductVariant
+from store.models import Order, ProductVariant, Refund
 from store.services.checkout import OrderError
-from store.services.order_events import record_event
+from store.services.order_events import log_financial_denial, record_event
 
 S = Order.Status
 TRANSITIONS = {
@@ -46,24 +46,41 @@ def _restore(order):
 
 
 @transaction.atomic
-def manage_order(pk, actor, operation, *, amount=None, note="", sellable_return=False):
-    if actor is None or not actor.is_authenticated or not actor.has_perm("store.change_order"):
+def manage_order(pk, actor, operation, *, amount=None, note="", sellable_return=False, payment_reference=""):
+    can_change = actor is not None and actor.is_authenticated and actor.has_perm("store.change_order")
+    if operation == "verify_payment" and (not can_change or not can_confirm_payment(actor)):
+        log_financial_denial(pk, actor, "verify_payment")
         raise OrderError("forbidden")
-    if operation == "verify_payment" and not can_confirm_payment(actor):
+    if not can_change:
         raise OrderError("forbidden")
     order = Order.objects.select_for_update().get(pk=pk)
     if not order.idempotency_key:
         raise OrderError("historical_order")
     previous = order.status
     preference = None
+    financial = {}
     if operation == "verify_payment":
+        payment_reference = payment_reference.strip()
         if order.payment_status == Order.PaymentStatus.VERIFIED:
+            if payment_reference and not order.events.filter(
+                kind="verify_payment", financial_reference=payment_reference,
+            ).exists():
+                raise OrderError("financial_reference_conflict")
             return order
         if (order.payment_status != Order.PaymentStatus.UNPAID or order.total_price is None
                 or order.status in TERMINAL - {S.DELIVERED}):
             raise OrderError("payment_not_verifiable")
         if order.payment_method == Order.Payment.CASH and order.status != S.DELIVERED:
             raise OrderError("payment_not_verifiable")
+        if (order.total_price < 0 or order.payment_method not in Order.Payment.values
+                or len(payment_reference) > 160
+                or (order.payment_method == Order.Payment.TRANSFER and order.total_price and not payment_reference)):
+            raise OrderError("payment_evidence_required")
+        financial = {
+            "financial_amount": order.total_price, "financial_currency": Refund.CURRENCY,
+            "financial_method": order.payment_method, "financial_reference": payment_reference,
+            "previous_payment_status": order.payment_status, "payment_status": Order.PaymentStatus.VERIFIED,
+        }
         order.payment_status = Order.PaymentStatus.VERIFIED
         preference = "notify_status"
     elif operation == "confirm_fee":
@@ -123,5 +140,10 @@ def manage_order(pk, actor, operation, *, amount=None, note="", sellable_return=
         } else "notify_status"
 
     order.save()
-    record_event(order, operation, actor, previous=previous, amount=amount, note=note, preference=preference)
+    try:
+        record_event(order, operation, actor, previous=previous, amount=amount, note=note, preference=preference, **financial)
+    except IntegrityError as error:
+        if getattr(getattr(error.__cause__, "diag", None), "constraint_name", None) != "unique_incoming_payment_reference":
+            raise
+        raise OrderError("financial_reference_conflict") from error
     return order

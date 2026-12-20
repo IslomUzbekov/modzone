@@ -43,7 +43,7 @@ class PaidOrderCancellationTests(TestCase):
         profile.can_message = profile.notify_status = True
         profile.save()
         order = self.place_transfer()
-        manage_order(order.pk, self.seller, "verify_payment")
+        manage_order(order.pk, self.seller, "verify_payment", payment_reference="fixture-bank")
         events = set(OrderEvent.objects.filter(order=order).values_list("pk", flat=True))
         queue = set(OrderNotification.objects.filter(event__order=order).values_list("pk", flat=True))
         self.assertTrue(queue)
@@ -64,7 +64,7 @@ class PaidOrderCancellationTests(TestCase):
         self.client.force_login(self.seller)
         url = f"/admin/store/order/{order.pk}/operations/"
         self.assertContains(self.client.get(url), 'value="cancelled"')
-        self.assertEqual(self.client.post(url, {"operation": "verify_payment"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"operation": "verify_payment", "payment_reference": "fixture-bank"}).status_code, 302)
         self.assertEqual(self.client.post(url, {"operation": "cancelled", "payment_status": "unpaid"}).status_code, 200)
         self.assertNotContains(self.client.get(url), 'value="cancelled"')
         self.assertEqual(self.client.post(f"/admin/store/order/{order.pk}/change/", {
@@ -94,7 +94,7 @@ class PaidOrderCancellationTests(TestCase):
         ):
             with self.subTest(fulfillment=order.fulfillment):
                 for action in ("verify_payment", *actions):
-                    manage_order(order.pk, self.seller, action)
+                    manage_order(order.pk, self.seller, action, payment_reference=f"fixture-{order.pk}")
                 self.assert_order_state(order, "delivered", "verified", 1)
 
     def test_paid_delivery_failure_and_refusal_preserve_payment(self):
@@ -102,7 +102,7 @@ class PaidOrderCancellationTests(TestCase):
             with self.subTest(status=status):
                 order = self.place_transfer(fulfillment="delivery", address="Fixture", delivery_zone="Fixture zone")
                 for action in ("verify_payment", "confirmed", "preparing", "dispatched"):
-                    manage_order(order.pk, self.seller, action)
+                    manage_order(order.pk, self.seller, action, payment_reference=f"fixture-{order.pk}")
                 manage_order(order.pk, self.seller, status, note="Fixture reason")
                 self.assert_order_state(order, status, "verified", 1)
                 manage_order(order.pk, self.seller, "restock_return", sellable_return=True)
@@ -139,7 +139,7 @@ class PaidOrderCancellationRaceTests(TransactionTestCase):
                 Order.objects.select_for_update().get(pk=order.pk)
                 result = executor.submit(compete)
                 self.assertTrue(competing_lock_requested.wait(timeout=5))
-                manage_order(order.pk, seller, first)
+                manage_order(order.pk, seller, first, payment_reference="fixture-bank")
             self.assertEqual(result.result(timeout=10), expected_error)
 
         order.refresh_from_db()

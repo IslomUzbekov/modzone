@@ -13,7 +13,7 @@
         <p>{{ refund.get_method_display }} · {{ refund.reason }}</p>
         <ul>
             {% for event in refund.events.all %}
-                <li>{{ event.created_at }} · {{ event.actor }} · {{ event.kind }}{% if event.note %} · {{ event.note }}{% endif %}</li>
+                <li>{{ event.created_at }} · {{ event.actor }} · {{ event.kind }}{% if event.note %} · {{ event.note }}{% endif %}{% if event.financial_reference %} · {{ event.financial_reference }}{% endif %}</li>
             {% endfor %}
         </ul>
     {% empty %}

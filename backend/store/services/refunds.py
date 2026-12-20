@@ -8,9 +8,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from store.models import Order, OrderEvent, Refund
+from store.models import FinancialCase, Order, OrderEvent, Refund
 from store.services.checkout import OrderError
-from store.services.order_events import record_event
+from store.services.order_events import log_financial_denial, record_event
 from store.services.order_lifecycle import PRE_SHIPMENT
 
 
@@ -39,6 +39,8 @@ def _request(order, actor, key, reason):
         raise OrderError("refund_not_eligible")
     if not reason:
         raise OrderError("refund_reason_required")
+    if order.financial_cases.filter(category=FinancialCase.Category.UNCERTAIN_REFUND, resolved_at__isnull=True).exists():
+        raise OrderError("refund_reconciliation_required")
     payment = order.events.filter(kind="verify_payment", actor__isnull=False).first()
     if (not order.idempotency_key or not payment or order.payment_method not in Order.Payment.values
             or order.total_price is None or order.total_price <= 0
@@ -82,6 +84,7 @@ def _confirm(order, refund, actor, amount, currency, reference):
 def manage_refund(pk, actor, operation, key, *, reason="", reference="", amount=None, currency="", no_money_moved=False):
     permission = PERMISSIONS.get(operation)
     if not permission or not has_refund_permission(actor, permission):
+        log_financial_denial(pk, actor, f"refund:{permission or 'invalid'}")
         raise OrderError("forbidden")
     try:
         key = UUID(str(key))
@@ -110,9 +113,14 @@ def manage_refund(pk, actor, operation, key, *, reason="", reference="", amount=
     if prior:
         if prior.order_id != order.pk or prior.operation_digest != digest or prior.actor_id != actor.pk:
             raise OrderError("refund_idempotency_conflict")
+        if (operation == "confirm" and prior.refund.events.filter(kind="refund_uncertain").exists()
+                and not has_refund_permission(actor, "reconcile_refund")):
+            log_financial_denial(pk, actor, "refund:reconcile_confirmation")
+            raise OrderError("forbidden")
         return prior
 
     previous = order.status
+    previous_payment = order.payment_status
     preference = None
     if operation == "request":
         refund = _request(order, actor, key, reason)
@@ -126,6 +134,7 @@ def manage_refund(pk, actor, operation, key, *, reason="", reference="", amount=
         unresolved = refund.state == Refund.State.UNCERTAIN
         if operation == "confirm":
             if unresolved and not has_refund_permission(actor, "reconcile_refund"):
+                log_financial_denial(pk, actor, "refund:reconcile_confirmation")
                 raise OrderError("forbidden")
             _confirm(order, refund, actor, amount, currency, reference)
             kind, preference = "refund_confirmed", "notify_status"
@@ -144,11 +153,12 @@ def manage_refund(pk, actor, operation, key, *, reason="", reference="", amount=
             kind, preference = "refund_withdrawn", "notify_status"
 
     order.save(update_fields=("status", "payment_status", "updated_at"))
-    note = "\n".join(value for value in (reason, reference) if value)
     try:
         return record_event(
-            order, kind, actor, previous=previous, note=note, preference=preference,
+            order, kind, actor, previous=previous, note=reason, preference=preference,
             refund=refund, operation_key=key, operation_digest=digest,
+            financial_amount=refund.amount, financial_currency=refund.currency, financial_method=refund.method,
+            financial_reference=reference, previous_payment_status=previous_payment, payment_status=order.payment_status,
         )
     except IntegrityError as error:
         if getattr(getattr(error.__cause__, "diag", None), "constraint_name", None) != "unique_financial_operation_key":

@@ -1,4 +1,14 @@
+import logging
+
 from store.models import OrderEvent, OrderNotification, TelegramProfile
+
+logger = logging.getLogger(__name__)
+
+
+def log_financial_denial(order_id, actor, operation):
+    logger.warning("Financial permission denied: order=%s actor=%s operation=%s",
+                   order_id, getattr(actor, "pk", None), operation)
+
 
 PREFERENCES = ("notify_confirmation", "notify_status", "notify_delivery", "notify_marketing")
 

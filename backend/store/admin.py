@@ -1,10 +1,11 @@
+from datetime import datetime, time, timedelta
 from uuid import uuid4
 
 from django import forms
 from django.contrib import admin
 from django.contrib.admin.widgets import AdminTextInputWidget
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import models, transaction
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
@@ -19,6 +20,7 @@ from .audiences import Audience
 from .storefront_themes import PREVIEWS, StorefrontTheme
 from .models import (
     Category,
+    FinancialCase,
     Order,
     OrderEvent,
     OrderItem,
@@ -36,6 +38,9 @@ from .models import (
     normalize_color,
 )
 from .services.checkout import OrderError
+from .services.financial_cases import manage_case
+from .services.financial_reporting import can_view_financial_report, financial_report
+from .services.order_events import log_financial_denial
 from .services.order_lifecycle import (
     TERMINAL, TRANSITIONS, can_confirm_payment, manage_order, requires_refund_before_cancellation,
 )
@@ -349,7 +354,9 @@ class OrderEventInline(admin.TabularInline):
     readonly_fields = fields
 
     def get_queryset(self, request):
-        return super().get_queryset(request).filter(refund__isnull=True)
+        return super().get_queryset(request).filter(refund__isnull=True, financial_case__isnull=True).exclude(
+            kind="verify_payment",
+        )
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -376,10 +383,39 @@ class RefundOperationForm(forms.Form):
         ]
 
 
+class FinancialCaseForm(forms.Form):
+    operation = forms.ChoiceField(label="Действие", choices=[
+        ("open", "Открыть дело"),
+        ("record_late_transfer", "Записать подтверждённый поздний перевод"),
+        ("resolve", "Закрыть дело сверки"),
+    ])
+    key = forms.UUIDField(widget=forms.HiddenInput)
+    case_id = forms.IntegerField(label="Номер открытого дела", min_value=1, required=False)
+    category = forms.ChoiceField(label="Категория нового дела", choices=[("", "—"), *FinancialCase.Category.choices],
+                                 required=False)
+    amount = forms.DecimalField(label="Сумма", required=False, min_value=0, max_digits=22, decimal_places=2)
+    currency = forms.CharField(label="Валюта", max_length=3, required=False)
+    reference = forms.CharField(label="Номер операции или закрытая ссылка на подтверждение", max_length=160, required=False)
+    reason = forms.CharField(label="Причина / итог сверки", max_length=500)
+
+
+class FinancialReportForm(forms.Form):
+    start = forms.DateField(label="Дата с", widget=forms.DateInput(attrs={"type": "date"}))
+    end = forms.DateField(label="Дата по включительно", widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("start") and cleaned.get("end"):
+            if cleaned["start"] > cleaned["end"] or cleaned["end"].year >= 9999:
+                raise forms.ValidationError("Проверьте начало и конец периода.")
+        return cleaned
+
+
 class OrderOperationForm(forms.Form):
     operation = forms.ChoiceField(label="Действие")
     amount = forms.DecimalField(label="Сумма в UZS", required=False, min_value=0, max_digits=12, decimal_places=2)
     note = forms.CharField(label="Примечание", required=False, max_length=500, widget=forms.Textarea)
+    payment_reference = forms.CharField(label="Номер подтверждения входящего перевода", max_length=160, required=False)
     sellable_return = forms.BooleanField(label="Товар на складе и пригоден к продаже", required=False)
 
     def __init__(self, *args, order, payment_confirmation_allowed, **kwargs):
@@ -419,6 +455,12 @@ class OrderAdmin(admin.ModelAdmin):
         field.name for field in Order._meta.fields if field.name not in {"id", "request_digest", "idempotency_key"}
     )
     change_form_template = "admin/store/order/change_form.html"
+    change_list_template = "admin/store/order/change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        return super().changelist_view(request, {
+            **(extra_context or {}), "can_view_financial_report": can_view_financial_report(request.user),
+        })
 
     def get_search_results(self, request, queryset, search_term):
         if search_term.upper().startswith("MZ-") and search_term[3:].isdigit():
@@ -436,6 +478,7 @@ class OrderAdmin(admin.ModelAdmin):
             return HttpResponseNotAllowed(["GET", "HEAD"])
         context = {
             **(extra_context or {}), "show_save": False, "show_save_and_continue": False,
+            "can_reconcile": has_refund_permission(request.user, "reconcile_refund"),
             "can_manage_refunds": any(has_refund_permission(request.user, codename)
                                       for codename in set(REFUND_PERMISSIONS.values())),
         }
@@ -443,15 +486,72 @@ class OrderAdmin(admin.ModelAdmin):
 
     def get_urls(self):
         return [
+            path("financial-report/", self.admin_site.admin_view(self.financial_report), name="store_financial_report"),
+            path("<int:pk>/reconciliation/", self.admin_site.admin_view(self.reconciliation), name="store_order_reconciliation"),
             path("<int:pk>/operations/", self.admin_site.admin_view(self.operations), name="store_order_operations"),
             path("<int:pk>/refund/", self.admin_site.admin_view(self.refund), name="store_order_refund"),
             *super().get_urls(),
         ]
 
+    def financial_report(self, request):
+        if not can_view_financial_report(request.user):
+            log_financial_denial(None, request.user, "report")
+            raise PermissionDenied
+        if request.method not in {"GET", "HEAD"}:
+            return HttpResponseNotAllowed(["GET", "HEAD"])
+        today = timezone.localdate()
+        form = FinancialReportForm(request.GET or {"start": today - timedelta(days=29), "end": today})
+        report = None
+        if form.is_valid():
+            start = timezone.make_aware(datetime.combine(form.cleaned_data["start"], time.min))
+            end = timezone.make_aware(datetime.combine(form.cleaned_data["end"] + timedelta(days=1), time.min))
+            report = financial_report(request.user, start, end)
+        return TemplateResponse(request, "admin/store/order/financial_report.html", {
+            **self.admin_site.each_context(request), "title": "Финансовый отчёт", "form": form, "report": report,
+            "methods": Order.Payment.choices, "can_reconcile": has_refund_permission(request.user, "reconcile_refund"),
+        })
+
+    def reconciliation(self, request, pk):
+        if not has_refund_permission(request.user, "reconcile_refund"):
+            log_financial_denial(pk, request.user, "reconciliation")
+            raise PermissionDenied
+        order = get_object_or_404(self.get_queryset(request), pk=pk)
+        form = FinancialCaseForm(request.POST or None, initial={"key": uuid4()})
+        if not can_confirm_payment(request.user):
+            if request.method == "POST" and request.POST.get("operation") == "record_late_transfer":
+                log_financial_denial(pk, request.user, "reconciliation:record_late_transfer")
+                raise PermissionDenied
+            form.fields["operation"].choices = [item for item in form.fields["operation"].choices
+                                                 if item[0] != "record_late_transfer"]
+        if request.method == "POST" and form.is_valid():
+            try:
+                manage_case(pk, request.user, **form.cleaned_data)
+            except OrderError as error:
+                if error.code == "forbidden":
+                    raise PermissionDenied from error
+                errors = {
+                    "financial_case_not_open": "Укажите открытое дело этого заказа.",
+                    "financial_reference_conflict": "Номер уже связан с подтверждённой входящей операцией.",
+                    "financial_key_conflict": "Повторная отправка с изменениями. Обновите форму.",
+                    "late_transfer_ineligible": "Поздний перевод недоступен для этого дела или уже записан.",
+                    "late_transfer_evidence_required": "Укажите положительную сумму в UZS и номер подтверждения.",
+                }
+                form.add_error(None, errors.get(error.code, "Проверьте данные дела и выбранное действие."))
+            else:
+                return HttpResponseRedirect(request.path)
+        events = order.events.filter(
+            ~models.Q(refund__isnull=True, financial_case__isnull=True) | models.Q(kind="verify_payment"),
+        ).select_related("actor").order_by("created_at", "pk")
+        return TemplateResponse(request, "admin/store/order/reconciliation.html", {
+            **self.admin_site.each_context(request), "title": "Финансовая сверка", "order": order, "form": form,
+            "cases": order.financial_cases.select_related("responsible").order_by("-pk"), "events": events,
+        })
+
     def refund(self, request, pk):
         allowed = {action for action, codename in REFUND_PERMISSIONS.items()
                    if has_refund_permission(request.user, codename)}
         if not allowed or (request.method == "POST" and request.POST.get("operation") not in allowed):
+            log_financial_denial(pk, request.user, "refund_admin")
             raise PermissionDenied
         order = get_object_or_404(self.get_queryset(request), pk=pk)
         form = RefundOperationForm(request.POST or None, allowed=allowed, initial={"key": uuid4()})
@@ -483,11 +583,14 @@ class OrderAdmin(admin.ModelAdmin):
 
     def operations(self, request, pk):
         order = get_object_or_404(self.get_queryset(request), pk=pk, idempotency_key__isnull=False)
-        if not self.has_change_permission(request, order):
-            raise PermissionDenied
+        can_change = self.has_change_permission(request, order)
         payment_confirmation_allowed = can_confirm_payment(request.user)
-        if (request.method == "POST" and request.POST.get("operation") == "verify_payment"
-                and not payment_confirmation_allowed):
+        if request.method == "POST" and request.POST.get("operation") == "verify_payment" and (
+            not can_change or not payment_confirmation_allowed
+        ):
+            log_financial_denial(pk, request.user, "verify_payment")
+            raise PermissionDenied
+        if not can_change:
             raise PermissionDenied
         form = OrderOperationForm(
             request.POST or None, order=order, payment_confirmation_allowed=payment_confirmation_allowed,
@@ -504,6 +607,8 @@ class OrderAdmin(admin.ModelAdmin):
                     "wrong_fulfillment": "Действие не подходит к способу получения.",
                     "delivery_reason_required": "Укажите причину.",
                     "amount_required": "Укажите сумму.",
+                    "payment_evidence_required": "Сверьте итог заказа и укажите номер входящего перевода.",
+                    "financial_reference_conflict": "Номер не совпадает с записью или уже использован.",
                     "payment_not_verifiable": "Для оплаты при получении сначала завершите заказ.",
                     "expense_not_allowed": "Укажите сумму расхода после попытки доставки.",
                     "stock_limit": "Возврат превысит допустимый остаток. Проверьте склад.",
@@ -610,6 +715,31 @@ class RefundAdmin(admin.ModelAdmin):
         return super().has_view_permission(request, obj) or any(
             has_refund_permission(request.user, codename) for codename in set(REFUND_PERMISSIONS.values())
         )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FinancialCase)
+class FinancialCaseAdmin(admin.ModelAdmin):
+    list_display = ("order", "category", "responsible", "created_at", "resolved_at", "reconciliation_link")
+    list_filter = ("category", ("resolved_at", admin.EmptyFieldListFilter))
+    list_select_related = ("order", "responsible")
+    readonly_fields = tuple(field.name for field in FinancialCase._meta.fields)
+    actions = None
+
+    @admin.display(description="Действия")
+    def reconciliation_link(self, case):
+        return format_html('<a href="{}">Открыть сверку</a>', reverse("admin:store_order_reconciliation", args=[case.order_id]))
+
+    def has_view_permission(self, request, obj=None):
+        return has_refund_permission(request.user, "reconcile_refund")
 
     def has_add_permission(self, request):
         return False

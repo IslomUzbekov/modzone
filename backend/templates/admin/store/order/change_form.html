@@ -1,6 +1,9 @@
 {% extends "admin/change_form.html" %}
 {% block object-tools-items %}
     {{ block.super }}
+    {% if can_reconcile %}
+        <li><a href="{% url 'admin:store_order_reconciliation' original.pk %}">Финансовая сверка</a></li>
+    {% endif %}
     {% if can_manage_refunds %}
         <li><a href="{% url 'admin:store_order_refund' original.pk %}">Возврат оплаты</a></li>
     {% endif %}

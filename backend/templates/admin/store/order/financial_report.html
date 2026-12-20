@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+    <form method="get">{{ form.as_p }}<button type="submit">Показать</button></form>
+    {% if report %}
+        <p>Подтверждённые движения за выбранные даты. Обязательства и исключения показаны на текущий момент.</p>
+        <table>
+            <thead><tr><th>Способ оплаты</th><th>Получено</th><th>Возвращено</th><th>Чистое движение</th><th>Открытые возвраты</th></tr></thead>
+            <tbody>
+                {% for method, row in report.transfers.items %}
+                    <tr><th>{% for key, label in methods %}{% if key == method %}{{ label }}{% endif %}{% endfor %}</th>
+                        <td>{{ row.incoming }} UZS</td><td>{{ row.outgoing }} UZS</td><td>{{ row.net }} UZS</td><td>{{ row.pending }} UZS</td></tr>
+                {% endfor %}
+                <tr><th>Итого</th><td>{{ report.total.incoming }} UZS</td><td>{{ report.total.outgoing }} UZS</td>
+                    <td>{{ report.total.net }} UZS</td><td>{{ report.total.pending }} UZS</td></tr>
+            </tbody>
+        </table>
+        <h2>Заказы без надёжной суммы входящего платежа</h2>
+        <p>{% for pk in report.unknown_incoming_orders %}MZ-{{ pk }}{% if not forloop.last %}, {% endif %}{% empty %}Нет{% endfor %}</p>
+        <h2>Открытые дела</h2>
+        <p>Возвратов с неясным результатом: {{ report.uncertain_refunds }}</p>
+        <ul>{% for case in report.open_cases %}
+            <li>{% if can_reconcile %}<a href="{% url 'admin:store_order_reconciliation' case.order_id %}">{{ case.order.number }}</a>{% else %}{{ case.order.number }}{% endif %}
+                · {{ case.get_category_display }} · {% if case.amount is not None %}{{ case.amount }} {{ case.currency }}{% else %}сумма неизвестна{% endif %}</li>
+        {% empty %}<li>Дел нет.</li>{% endfor %}</ul>
+    {% endif %}
+{% endblock %}

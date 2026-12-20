@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+    <p>{{ order.number }} · {{ order.get_status_display }} · {{ order.get_payment_status_display }}</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Записать действие</button>
+    </form>
+    <h2>Дела сверки</h2>
+    <ul>{% for case in cases %}
+        <li>#{{ case.pk }} · {{ case.get_category_display }} · {{ case.responsible }} ·
+            {% if case.resolved_at %}Закрыто {{ case.resolved_at }}{% else %}Открыто{% endif %} ·
+            {% if case.amount is not None %}{{ case.amount }} {{ case.currency }}{% else %}Сумма неизвестна{% endif %}
+            {% if case.evidence_reference %} · {{ case.evidence_reference }}{% endif %}
+        </li>
+    {% empty %}<li>Дел нет.</li>{% endfor %}</ul>
+    <h2>Финансовая история</h2>
+    <ul>{% for event in events %}
+        <li>#{{ event.pk }} · {{ event.created_at }} · {{ event.actor|default_if_none:"—" }} · {{ event.kind }}
+            {% if event.financial_case_id %} · дело #{{ event.financial_case_id }}{% endif %}
+            {% if event.operation_key %} · {{ event.operation_key }}{% endif %}
+            {% if event.financial_amount is not None %} · {{ event.financial_amount }} {{ event.financial_currency }}{% else %} · сумма неизвестна{% endif %}
+            {% if event.financial_method %} · {{ event.get_financial_method_display }}{% endif %}
+            {% if event.previous_payment_status %} · {{ event.previous_payment_status }} → {{ event.payment_status }}{% endif %}
+            {% if event.previous_status %} · {{ event.previous_status }} → {{ event.status }}{% endif %}
+            {% if event.note %} · {{ event.note }}{% endif %}{% if event.financial_reference %} · {{ event.financial_reference }}{% endif %}
+        </li>
+    {% empty %}<li>Записей нет.</li>{% endfor %}</ul>
+{% endblock %}

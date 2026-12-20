@@ -71,7 +71,7 @@ class IncomingPaymentPermissionTests(TestCase):
         for actor in (self.manager, requester, AnonymousUser(), None):
             with self.subTest(actor=actor), self.assertRaisesMessage(OrderError, "forbidden"):
                 manage_order(order.pk, actor, "verify_payment")
-        manage_order(order.pk, self.finance, "verify_payment")
+        manage_order(order.pk, self.finance, "verify_payment", payment_reference="fixture-bank")
         for actor in (self.manager, requester):
             with self.subTest(actor=actor), self.assertRaisesMessage(OrderError, "forbidden"):
                 manage_order(order.pk, actor, "verify_payment")
@@ -88,7 +88,7 @@ class IncomingPaymentPermissionTests(TestCase):
         self.client.force_login(self.manager)
         url = f"/admin/store/order/{order.pk}/operations/"
         self.assertContains(self.client.get(url), 'value="verify_payment"')
-        self.assertEqual(self.client.post(url, {"operation": "verify_payment"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"operation": "verify_payment", "payment_reference": "fixture-bank"}).status_code, 302)
         order.refresh_from_db()
         self.assertEqual(order.payment_status, "verified")
         self.assertEqual(order.events.get(kind="verify_payment").actor_id, self.manager.pk)
@@ -115,7 +115,7 @@ class RefundTests(TestCase):
         data = payload(self.variant, 1, payment_method="transfer", **kwargs)
         order, _ = place_order(self.buyer, uuid4(), data)
         if verify:
-            manage_order(order.pk, self.seller, "verify_payment")
+            manage_order(order.pk, self.seller, "verify_payment", payment_reference=f"fixture-{order.pk}")
         return order
 
     def refund(self, operation="request", *, actor=None, key=None, **kwargs):
@@ -203,7 +203,11 @@ class RefundTests(TestCase):
         with self.assertRaisesMessage(OrderError, "forbidden"):
             self.confirm_refund(actor=confirmer)
         confirmer.user_permissions.add(Permission.objects.get(codename="reconcile_refund"))
-        self.confirm_refund(actor=confirmer)
+        key = uuid4()
+        self.confirm_refund(actor=confirmer, key=key)
+        confirmer.user_permissions.remove(Permission.objects.get(codename="reconcile_refund"))
+        with self.assertRaisesMessage(OrderError, "forbidden"):
+            self.confirm_refund(actor=confirmer, key=key)
         self.assert_state("cancelled", "refunded", 2)
 
     def test_permissions_and_forged_admin_posts(self):
@@ -287,7 +291,7 @@ class RefundRaceTests(TransactionTestCase):
     def test_concurrent_requests_and_confirmations(self):
         variant, buyer, seller = refund_fixture()
         order, _ = place_order(buyer, uuid4(), payload(variant, 1, payment_method="transfer"))
-        manage_order(order.pk, seller, "verify_payment")
+        manage_order(order.pk, seller, "verify_payment", payment_reference="fixture-bank")
 
         def race(operation, **kwargs):
             gate = Barrier(2)

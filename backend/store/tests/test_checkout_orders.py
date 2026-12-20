@@ -179,7 +179,7 @@ class CheckoutTests(TestCase):
         self.assertEqual(order.payment_status, "unpaid")
         self.assertEqual(order.transfer_instructions, "Fixture instructions")
         self.assertEqual(manage_order(order.pk, User.objects.create_superuser("seller", "", "fixture"),
-                                      "verify_payment").payment_status, "verified")
+                                      "verify_payment", payment_reference="fixture-bank").payment_status, "verified")
 
     def test_order_read_only_admin_post_cannot_write_through_normal_form(self):
         order, _ = place_order(self.buyer, uuid4(), payload(self.variant))

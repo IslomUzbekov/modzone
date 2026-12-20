@@ -589,6 +589,32 @@ class StoreSettings(models.Model):
         if errors:
             raise ValidationError(errors)
 
+class FinancialCase(models.Model):
+    class Category(models.TextChoices):
+        CANCELLED_PAID = "cancelled_paid", "Отменённый оплаченный заказ"
+        LATE_TRANSFER = "late_transfer", "Перевод после отмены"
+        MISSING_EVIDENCE = "missing_evidence", "Недостаточно подтверждений"
+        UNCERTAIN_REFUND = "uncertain_refund", "Неясный результат возврата"
+        MISMATCH = "mismatch", "Расхождение суммы или валюты"
+        DUPLICATE_REFERENCE = "duplicate_reference", "Возможное дублирование операции"
+        FAILED_OR_REFUSED = "failed_or_refused", "Неудачная доставка или отказ после оплаты"
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="financial_cases")
+    category = models.CharField(max_length=24, choices=Category.choices)
+    amount = models.DecimalField(max_digits=22, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(max_length=3, blank=True)
+    evidence_reference = models.CharField(max_length=160, blank=True)
+    responsible = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        permissions = [("view_financial_report", "Can view financial reports")]
+
+    def __str__(self):
+        return f"{self.order.number} / #{self.pk}"
+
+
 class OrderEvent(models.Model):
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="events")
     actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
@@ -601,10 +627,23 @@ class OrderEvent(models.Model):
     refund = models.ForeignKey("Refund", on_delete=models.PROTECT, null=True, related_name="events")
     operation_key = models.UUIDField(null=True, editable=False)
     operation_digest = models.CharField(max_length=64, blank=True, editable=False)
+    financial_case = models.ForeignKey(FinancialCase, on_delete=models.PROTECT, null=True, related_name="events")
+    financial_amount = models.DecimalField(max_digits=22, decimal_places=2, null=True)
+    financial_currency = models.CharField(max_length=3, blank=True)
+    financial_method = models.CharField(max_length=12, choices=Order.Payment.choices, blank=True)
+    financial_reference = models.CharField(max_length=160, blank=True)
+    previous_payment_status = models.CharField(max_length=14, blank=True)
+    payment_status = models.CharField(max_length=14, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("operation_key",), name="unique_financial_operation_key"),
+            models.UniqueConstraint(
+                fields=("financial_method", "financial_reference"),
+                condition=models.Q(kind__in=("verify_payment", "late_transfer_recorded"))
+                & ~models.Q(financial_reference=""),
+                name="unique_incoming_payment_reference",
+            ),
         ]
 
 
@@ -640,7 +679,7 @@ class Refund(models.Model):
             models.UniqueConstraint(fields=("order", "idempotency_key"), name="unique_refund_request_key"),
             models.UniqueConstraint(fields=("order",), condition=~models.Q(state="withdrawn"), name="one_live_full_refund"),
             models.UniqueConstraint(
-                fields=("external_reference",), condition=models.Q(state="confirmed"), name="unique_refund_reference",
+                fields=("method", "external_reference"), condition=models.Q(state="confirmed"), name="unique_refund_reference",
             ),
             models.CheckConstraint(
                 check=models.Q(amount__gt=0, currency="UZS", method__in=Order.Payment.values),
