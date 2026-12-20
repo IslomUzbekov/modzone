@@ -8,6 +8,14 @@ export function OrderSummary({ order, language }: { order: ShopperOrder; languag
     const money = (value: string) => formatProductPrice(value, language)
     const date = order.created_at ? new Date(order.created_at) : undefined
     const statuses: Record<string, string> = orderLabels[language]
+    const paymentLabels = {
+        verified: ru ? 'Оплата подтверждена продавцом' : 'To‘lovni sotuvchi tasdiqladi',
+        refund_pending: ru ? 'Возврат оплаты ожидается' : 'To‘lov qaytarilishi kutilmoqda',
+        refunded: ru ? 'Возврат оплаты подтверждён' : 'To‘lov qaytarilgani tasdiqlandi',
+        unpaid: order.payment_method === 'cash'
+            ? (ru ? 'Оплата при получении' : 'Olganda to‘lash')
+            : (ru ? 'Перевод ожидает подтверждения продавца' : 'O‘tkazmani sotuvchi tasdiqlaydi'),
+    }
     return (
         <article className="cart-page__panel order-summary">
             <header className="order-summary__heading">
@@ -38,11 +46,9 @@ export function OrderSummary({ order, language }: { order: ShopperOrder; languag
             {order.address && <p>{ru ? 'Адрес' : 'Manzil'}: {order.address}</p>}
             {order.delivery_terms && <p>{order.delivery_terms}</p>}
             {order.total !== null && <p className="checkout-total order-summary__amount"><span>{ru ? 'Итого' : 'Jami'}</span><strong>{money(order.total)}</strong></p>}
-            <p className="order-summary__payment">{order.payment_status === 'verified'
-                ? (ru ? 'Оплата подтверждена продавцом' : 'To‘lovni sotuvchi tasdiqladi')
-                : order.payment_method === 'cash'
-                    ? (ru ? 'Оплата при получении' : 'Olganda to‘lash')
-                    : (ru ? 'Перевод ожидает подтверждения продавца' : 'O‘tkazmani sotuvchi tasdiqlaydi')}</p>
+            <p className="order-summary__payment">
+                {paymentLabels[order.payment_status] ?? (ru ? 'Статус оплаты уточняется' : 'To‘lov holati aniqlanmoqda')}
+            </p>
             {order.transfer_instructions && order.total !== null && order.payment_status === 'unpaid'
                 && !['created', 'awaiting', 'cancelled', 'failed', 'refused'].includes(order.status)
                 && <p>{order.transfer_instructions}</p>}

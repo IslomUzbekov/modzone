@@ -131,3 +131,18 @@ test('buys only the selected variant and preserves the existing cart', async () 
         .toMatchObject({ items: [{ variant_id: 10, quantity: 1 }] })
     expect(localStorage.getItem(cartKey)).toBe(saved)
 })
+
+test.each([
+    ['refund_pending', 'Возврат оплаты ожидается'],
+    ['refunded', 'Возврат оплаты подтверждён'],
+])('shows the customer payment state %s in order history', async (status, label) => {
+    const historyOrder = {
+        ...order, status: 'confirmed', payment_method: 'transfer',
+        payment_status: status, total: '24.70', transfer_instructions: 'Fixture pay instructions',
+    }
+    request.mockImplementation(async (path) => path === 'auth/session/' ? session : [historyOrder])
+    open('/orders')
+    expect(await screen.findByText(label)).toBeInTheDocument()
+    expect(screen.queryByText('Перевод ожидает подтверждения продавца')).not.toBeInTheDocument()
+    expect(screen.queryByText('Fixture pay instructions')).not.toBeInTheDocument()
+})

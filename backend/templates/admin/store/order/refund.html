@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+    <p><a href="{% url 'admin:store_order_change' order.pk %}">К заказу {{ order.number }}</a> · {{ order.get_status_display }} · {{ order.get_payment_status_display }}</p>
+    <p>Выполняйте перевод вне Modzone после сверки. При неизвестном результате отметьте запрос для сверки и не повторяйте перевод. Сохраняйте только номер подтверждения или закрытую внутреннюю ссылку.</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Записать действие</button>
+    </form>
+    <h2>История возвратов</h2>
+    {% for refund in refunds %}
+        <h3>#{{ refund.pk }} · {{ refund.get_state_display }} · {{ refund.amount }} {{ refund.currency }}</h3>
+        <p>{{ refund.get_method_display }} · {{ refund.reason }}</p>
+        <ul>
+            {% for event in refund.events.all %}
+                <li>{{ event.created_at }} · {{ event.actor }} · {{ event.kind }}{% if event.note %} · {{ event.note }}{% endif %}</li>
+            {% endfor %}
+        </ul>
+    {% empty %}
+        <p>Возвратов нет.</p>
+    {% endfor %}
+{% endblock %}

@@ -408,6 +408,8 @@ class Order(models.Model):
     class PaymentStatus(models.TextChoices):
         UNPAID = "unpaid", "Не подтверждён"
         VERIFIED = "verified", "Подтверждён вручную"
+        REFUND_PENDING = "refund_pending", "Возврат ожидается"
+        REFUNDED = "refunded", "Возврат подтверждён"
 
     class Fulfillment(models.TextChoices):
         PICKUP = "pickup", "Самовывоз"
@@ -431,7 +433,7 @@ class Order(models.Model):
     delivery_terms = models.CharField(max_length=500, blank=True)
     comment = models.CharField(max_length=500, blank=True)
     payment_method = models.CharField(max_length=12, choices=Payment.choices, blank=True)
-    payment_status = models.CharField(max_length=12, choices=PaymentStatus.choices, blank=True)
+    payment_status = models.CharField(max_length=14, choices=PaymentStatus.choices, blank=True)
     transfer_instructions = models.CharField(max_length=500, blank=True)
     idempotency_key = models.UUIDField(null=True, editable=False)
     request_digest = models.CharField(max_length=64, blank=True, editable=False)
@@ -441,6 +443,7 @@ class Order(models.Model):
     delivery_note = models.CharField(max_length=500, blank=True)
 
     class Meta:
+        permissions = [("confirm_payment", "Can confirm incoming payments")]
         constraints = [
             models.UniqueConstraint(fields=("user", "idempotency_key"), name="unique_order_request"),
             models.CheckConstraint(
@@ -595,6 +598,67 @@ class OrderEvent(models.Model):
     amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     note = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    refund = models.ForeignKey("Refund", on_delete=models.PROTECT, null=True, related_name="events")
+    operation_key = models.UUIDField(null=True, editable=False)
+    operation_digest = models.CharField(max_length=64, blank=True, editable=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("operation_key",), name="unique_financial_operation_key"),
+        ]
+
+
+class Refund(models.Model):
+    class State(models.TextChoices):
+        PENDING = "pending", "Ожидает возврата"
+        UNCERTAIN = "uncertain", "Требует сверки"
+        WITHDRAWN = "withdrawn", "Запрос отозван"
+        CONFIRMED = "confirmed", "Возврат подтверждён"
+
+    CURRENCY = "UZS"
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="refunds")
+    payment_event = models.ForeignKey(OrderEvent, on_delete=models.PROTECT, related_name="+")
+    amount = models.DecimalField(max_digits=22, decimal_places=2)
+    currency = models.CharField(max_length=3, default=CURRENCY)
+    method = models.CharField(max_length=12, choices=Order.Payment.choices)
+    reason = models.CharField(max_length=500)
+    state = models.CharField(max_length=12, choices=State.choices, default=State.PENDING)
+    requested_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    confirmed_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    idempotency_key = models.UUIDField(editable=False)
+    external_reference = models.CharField(max_length=160, blank=True)
+
+    class Meta:
+        permissions = [
+            ("request_refund", "Can request a refund"),
+            ("confirm_refund", "Can confirm a refund"),
+            ("reconcile_refund", "Can reconcile a refund"),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=("order", "idempotency_key"), name="unique_refund_request_key"),
+            models.UniqueConstraint(fields=("order",), condition=~models.Q(state="withdrawn"), name="one_live_full_refund"),
+            models.UniqueConstraint(
+                fields=("external_reference",), condition=models.Q(state="confirmed"), name="unique_refund_reference",
+            ),
+            models.CheckConstraint(
+                check=models.Q(amount__gt=0, currency="UZS", method__in=Order.Payment.values),
+                name="valid_full_refund_amount",
+            ),
+            models.CheckConstraint(
+                check=(
+                    (models.Q(state="confirmed", confirmed_at__isnull=False, confirmed_by__isnull=False)
+                     & ~models.Q(external_reference=""))
+                    | models.Q(state__in=("pending", "uncertain", "withdrawn"), confirmed_at__isnull=True,
+                               confirmed_by__isnull=True, external_reference="")
+                ),
+                name="consistent_refund_confirmation",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.order.number} / #{self.pk}"
 
 
 class OrderNotification(models.Model):

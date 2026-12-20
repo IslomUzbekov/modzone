@@ -3,7 +3,7 @@ export interface ShopperOrder {
     created_at?: string
     status: string
     payment_method: 'cash' | 'transfer'
-    payment_status: 'unpaid' | 'verified'
+    payment_status: 'unpaid' | 'verified' | 'refund_pending' | 'refunded'
     fulfillment: 'pickup' | 'delivery'
     fee_status: 'pending' | 'pickup' | 'free' | 'priced'
     subtotal: string

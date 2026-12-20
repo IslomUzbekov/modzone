@@ -15,10 +15,18 @@ TRANSITIONS = {
     S.DISPATCHED: {S.DELIVERED, S.REFUSED, S.FAILED},
 }
 TERMINAL = {S.DELIVERED, S.CANCELLED, S.FAILED, S.REFUSED}
+PRE_SHIPMENT = {status for status, targets in TRANSITIONS.items() if S.CANCELLED in targets}
+
+
+def can_confirm_payment(actor):
+    return bool(
+        actor is not None and actor.is_authenticated and actor.is_active and actor.is_staff
+        and actor.has_perm("store.confirm_payment")
+    )
 
 
 def requires_refund_before_cancellation(order):
-    return order.payment_status == Order.PaymentStatus.VERIFIED
+    return order.payment_status in {Order.PaymentStatus.VERIFIED, Order.PaymentStatus.REFUND_PENDING}
 
 
 def _restore(order):
@@ -38,8 +46,10 @@ def _restore(order):
 
 
 @transaction.atomic
-def manage_order(pk, actor, operation, *, amount=None, note=""):
-    if not actor.has_perm("store.change_order"):
+def manage_order(pk, actor, operation, *, amount=None, note="", sellable_return=False):
+    if actor is None or not actor.is_authenticated or not actor.has_perm("store.change_order"):
+        raise OrderError("forbidden")
+    if operation == "verify_payment" and not can_confirm_payment(actor):
         raise OrderError("forbidden")
     order = Order.objects.select_for_update().get(pk=pk)
     if not order.idempotency_key:
@@ -49,7 +59,8 @@ def manage_order(pk, actor, operation, *, amount=None, note=""):
     if operation == "verify_payment":
         if order.payment_status == Order.PaymentStatus.VERIFIED:
             return order
-        if order.total_price is None or order.status in TERMINAL - {S.DELIVERED}:
+        if (order.payment_status != Order.PaymentStatus.UNPAID or order.total_price is None
+                or order.status in TERMINAL - {S.DELIVERED}):
             raise OrderError("payment_not_verifiable")
         if order.payment_method == Order.Payment.CASH and order.status != S.DELIVERED:
             raise OrderError("payment_not_verifiable")
@@ -77,13 +88,18 @@ def manage_order(pk, actor, operation, *, amount=None, note=""):
             return order
         order.delivery_expense, order.delivery_note = amount, note
     elif operation == "restock_return":
-        if order.status not in {S.REFUSED, S.FAILED}:
+        if (order.status not in {S.REFUSED, S.FAILED}
+                and not (order.status == S.CANCELLED and order.payment_status == Order.PaymentStatus.REFUNDED)):
             raise OrderError("return_not_allowed")
+        if not order.stock_restored and sellable_return is not True:
+            raise OrderError("sellable_return_required")
         if not _restore(order):
             return order
     else:
         if operation == S.CANCELLED and requires_refund_before_cancellation(order):
             raise OrderError("paid_order_cancellation_forbidden")
+        if order.payment_status == Order.PaymentStatus.REFUND_PENDING and operation in TRANSITIONS.get(previous, ()):
+            raise OrderError("refund_blocks_fulfillment")
         if operation == previous and operation in {S.CANCELLED, S.REFUSED, S.FAILED}:
             return order
         if operation not in TRANSITIONS.get(previous, set()):

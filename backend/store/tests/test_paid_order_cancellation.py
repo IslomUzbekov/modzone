@@ -105,8 +105,8 @@ class PaidOrderCancellationTests(TestCase):
                     manage_order(order.pk, self.seller, action)
                 manage_order(order.pk, self.seller, status, note="Fixture reason")
                 self.assert_order_state(order, status, "verified", 1)
-                manage_order(order.pk, self.seller, "restock_return")
-                manage_order(order.pk, self.seller, "restock_return")
+                manage_order(order.pk, self.seller, "restock_return", sellable_return=True)
+                manage_order(order.pk, self.seller, "restock_return", sellable_return=True)
                 self.assert_order_state(order, status, "verified", 3, restored=True)
                 self.assertEqual(OrderEvent.objects.filter(order=order, kind="restock_return").count(), 1)
 

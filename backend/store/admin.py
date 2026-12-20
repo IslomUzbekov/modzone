@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django import forms
 from django.contrib import admin
 from django.contrib.admin.widgets import AdminTextInputWidget
@@ -22,6 +24,7 @@ from .models import (
     OrderItem,
     OrderNotification,
     ProductReview,
+    Refund,
     StoreSettings,
     Product,
     ProductImage,
@@ -33,7 +36,10 @@ from .models import (
     normalize_color,
 )
 from .services.checkout import OrderError
-from .services.order_lifecycle import TERMINAL, TRANSITIONS, manage_order, requires_refund_before_cancellation
+from .services.order_lifecycle import (
+    TERMINAL, TRANSITIONS, can_confirm_payment, manage_order, requires_refund_before_cancellation,
+)
+from .services.refunds import PERMISSIONS as REFUND_PERMISSIONS, has_refund_permission, manage_refund
 
 
 
@@ -342,31 +348,62 @@ class OrderEventInline(admin.TabularInline):
     fields = ("kind", "actor", "previous_status", "status", "amount", "note", "created_at")
     readonly_fields = fields
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(refund__isnull=True)
+
     def has_add_permission(self, request, obj=None):
         return False
+
+
+class RefundOperationForm(forms.Form):
+    operation = forms.ChoiceField(label="Действие")
+    key = forms.UUIDField(widget=forms.HiddenInput)
+    reason = forms.CharField(label="Причина", required=False, max_length=320)
+    reference = forms.CharField(label="Внутренняя ссылка или номер подтверждения", required=False, max_length=160)
+    amount = forms.DecimalField(label="Фактически возвращённая сумма", required=False, max_digits=22, decimal_places=2)
+    currency = forms.ChoiceField(label="Валюта", required=False, choices=[("", "—"), (Refund.CURRENCY, Refund.CURRENCY)])
+    no_money_moved = forms.BooleanField(label="Подтверждаю, что деньги не переводились", required=False)
+
+    def __init__(self, *args, allowed, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["operation"].choices = [
+            (operation, label) for operation, label in (
+                ("request", "Запросить полный возврат"),
+                ("confirm", "Подтвердить выполненный возврат"),
+                ("mark_uncertain", "Отправить на сверку"),
+                ("withdraw", "Отозвать запрос без перевода денег"),
+            ) if operation in allowed
+        ]
 
 
 class OrderOperationForm(forms.Form):
     operation = forms.ChoiceField(label="Действие")
     amount = forms.DecimalField(label="Сумма в UZS", required=False, min_value=0, max_digits=12, decimal_places=2)
     note = forms.CharField(label="Примечание", required=False, max_length=500, widget=forms.Textarea)
+    sellable_return = forms.BooleanField(label="Товар на складе и пригоден к продаже", required=False)
 
-    def __init__(self, *args, order, **kwargs):
+    def __init__(self, *args, order, payment_confirmation_allowed, **kwargs):
         super().__init__(*args, **kwargs)
         transitions = TRANSITIONS.get(order.status, set())
-        if requires_refund_before_cancellation(order):
+        if order.payment_status == Order.PaymentStatus.REFUND_PENDING:
+            transitions = set()
+        elif requires_refund_before_cancellation(order):
             transitions = transitions - {Order.Status.CANCELLED}
         choices = [(value, label) for value, label in Order.Status.choices if value in transitions]
         if order.total_price is None and order.fulfillment == Order.Fulfillment.DELIVERY and order.status not in TERMINAL:
             choices.append(("confirm_fee", "Подтвердить стоимость доставки"))
-        if (order.total_price is not None and order.payment_status == Order.PaymentStatus.UNPAID
-                and order.status not in TERMINAL - {Order.Status.DELIVERED}):
+        if (payment_confirmation_allowed and order.total_price is not None
+                and order.payment_status == Order.PaymentStatus.UNPAID
+                and order.status not in TERMINAL - {Order.Status.DELIVERED}
+                and (order.payment_method != Order.Payment.CASH or order.status == Order.Status.DELIVERED)):
             choices.append(("verify_payment", "Подтвердить оплату вручную"))
         if order.status == Order.Status.DISPATCHED and not order.delivery_attempted:
             choices.append(("mark_attempted", "Отметить попытку доставки"))
         if order.delivery_attempted:
             choices.append(("record_expense", "Записать расход продавца"))
-        if order.status in {Order.Status.FAILED, Order.Status.REFUSED} and not order.stock_restored:
+        if (order.status in {Order.Status.FAILED, Order.Status.REFUSED}
+                or (order.status == Order.Status.CANCELLED and order.payment_status == Order.PaymentStatus.REFUNDED)
+                ) and not order.stock_restored:
             choices.append(("restock_return", "Подтвердить возврат товара на склад"))
         self.fields["operation"].choices = [("", "Выберите действие"), *choices]
 
@@ -397,24 +434,70 @@ class OrderAdmin(admin.ModelAdmin):
     def change_view(self, request, object_id, form_url="", extra_context=None):
         if request.method not in {"GET", "HEAD"}:
             return HttpResponseNotAllowed(["GET", "HEAD"])
-        context = {**(extra_context or {}), "show_save": False, "show_save_and_continue": False}
+        context = {
+            **(extra_context or {}), "show_save": False, "show_save_and_continue": False,
+            "can_manage_refunds": any(has_refund_permission(request.user, codename)
+                                      for codename in set(REFUND_PERMISSIONS.values())),
+        }
         return super().change_view(request, object_id, form_url, context)
 
     def get_urls(self):
         return [
             path("<int:pk>/operations/", self.admin_site.admin_view(self.operations), name="store_order_operations"),
+            path("<int:pk>/refund/", self.admin_site.admin_view(self.refund), name="store_order_refund"),
             *super().get_urls(),
         ]
+
+    def refund(self, request, pk):
+        allowed = {action for action, codename in REFUND_PERMISSIONS.items()
+                   if has_refund_permission(request.user, codename)}
+        if not allowed or (request.method == "POST" and request.POST.get("operation") not in allowed):
+            raise PermissionDenied
+        order = get_object_or_404(self.get_queryset(request), pk=pk)
+        form = RefundOperationForm(request.POST or None, allowed=allowed, initial={"key": uuid4()})
+        if request.method == "POST" and form.is_valid():
+            try:
+                manage_refund(pk, request.user, **form.cleaned_data)
+            except OrderError as error:
+                if error.code == "forbidden":
+                    raise PermissionDenied from error
+                errors = {
+                    "refund_not_eligible": "Заказ не допускает полный возврат на текущем этапе.",
+                    "refund_not_pending": "Нет открытого запроса на возврат.",
+                    "refund_reason_required": "Укажите причину.",
+                    "payment_reconciliation_required": "Нужна ручная сверка исходного платежа.",
+                    "refund_evidence_required": "Сверьте сумму, валюту и номер подтверждения возврата.",
+                    "refund_reconciliation_required": "Укажите причину и подтвердите отсутствие перевода. "
+                                                      "Для спорного результата нужна ссылка на сверку.",
+                    "refund_reference_conflict": "Этот номер подтверждения уже использован.",
+                    "refund_idempotency_conflict": "Повторная отправка с изменениями. Обновите форму.",
+                }
+                form.add_error(None, errors.get(error.code, "Операция отклонена. Проверьте введённые сведения."))
+            else:
+                self.message_user(request, "Операция записана.")
+                return HttpResponseRedirect(request.path)
+        return TemplateResponse(request, "admin/store/order/refund.html", {
+            **self.admin_site.each_context(request), "title": "Возврат оплаты", "order": order,
+            "form": form, "refunds": order.refunds.prefetch_related("events").order_by("-pk"),
+        })
 
     def operations(self, request, pk):
         order = get_object_or_404(self.get_queryset(request), pk=pk, idempotency_key__isnull=False)
         if not self.has_change_permission(request, order):
             raise PermissionDenied
-        form = OrderOperationForm(request.POST or None, order=order)
+        payment_confirmation_allowed = can_confirm_payment(request.user)
+        if (request.method == "POST" and request.POST.get("operation") == "verify_payment"
+                and not payment_confirmation_allowed):
+            raise PermissionDenied
+        form = OrderOperationForm(
+            request.POST or None, order=order, payment_confirmation_allowed=payment_confirmation_allowed,
+        )
         if request.method == "POST" and form.is_valid():
             try:
                 manage_order(pk, request.user, **form.cleaned_data)
             except OrderError as error:
+                if error.code == "forbidden":
+                    raise PermissionDenied from error
                 messages_by_code = {
                     "paid_order_cancellation_forbidden": "Оплата подтверждена. Прямая отмена недоступна.",
                     "delivery_fee_pending": "Сначала подтвердите стоимость доставки.",
@@ -424,6 +507,8 @@ class OrderAdmin(admin.ModelAdmin):
                     "payment_not_verifiable": "Для оплаты при получении сначала завершите заказ.",
                     "expense_not_allowed": "Укажите сумму расхода после попытки доставки.",
                     "stock_limit": "Возврат превысит допустимый остаток. Проверьте склад.",
+                    "sellable_return_required": "Подтвердите, что товар на складе и пригоден к продаже.",
+                    "refund_blocks_fulfillment": "Обработка заказа приостановлена до разрешения возврата.",
                 }
                 form.add_error(None, messages_by_code.get(error.code, "Действие недоступно в текущем состоянии заказа."))
             else:
@@ -511,3 +596,26 @@ class StorefrontCollectionAdmin(admin.ModelAdmin):
     list_filter = ("kind", "is_published", "show_home")
     search_fields = ("name", "name_uz")
     autocomplete_fields = ("products",)
+
+
+@admin.register(Refund)
+class RefundAdmin(admin.ModelAdmin):
+    list_display = ("order", "state", "amount", "currency", "requested_by", "created_at")
+    list_filter = ("state", "method")
+    list_select_related = ("order", "requested_by")
+    readonly_fields = tuple(field.name for field in Refund._meta.fields)
+    actions = None
+
+    def has_view_permission(self, request, obj=None):
+        return super().has_view_permission(request, obj) or any(
+            has_refund_permission(request.user, codename) for codename in set(REFUND_PERMISSIONS.values())
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
