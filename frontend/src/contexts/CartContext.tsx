@@ -17,12 +17,13 @@ interface CartState {
     consume: (purchased: CartLine[]) => void
 }
 
-const storageKey = 'modzone_cart_v1'
+const legacyStorageKey = 'modzone_cart_v1'
 const CartContext = createContext<CartState | null>(null)
 const positiveInteger = (value: unknown): value is number =>
     typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
-const readCart = (): CartLine[] => {
+const readCart = (storageKey: string | null): CartLine[] => {
+    if (storageKey === null) return []
     try {
         const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
         if (!Array.isArray(stored)) return []
@@ -45,16 +46,20 @@ const readCart = (): CartLine[] => {
 const matches = (line: CartKey, item: CartKey) =>
     line.productId === item.productId && line.variantId === item.variantId
 
-export const CartProvider = ({ children }: { children: ReactNode }) => {
-    const [lines, setLines] = useState(readCart)
+export const CartProvider = ({ children, storeId = null, persist = true }: {
+    children: ReactNode; storeId?: string | null; persist?: boolean
+}) => {
+    const storageKey = persist ? (storeId ? `${legacyStorageKey}:${storeId}` : legacyStorageKey) : null
+    const [lines, setLines] = useState(() => readCart(storageKey))
 
     useEffect(() => {
+        if (storageKey === null) return
         try {
             localStorage.setItem(storageKey, JSON.stringify(lines))
         } catch {
             // The cart stays usable for this visit when storage is unavailable.
         }
-    }, [lines])
+    }, [lines, storageKey])
 
     const add: CartState['add'] = (item, quantity, stock) => {
         if (!positiveInteger(quantity) || !positiveInteger(stock)) return

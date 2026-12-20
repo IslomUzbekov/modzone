@@ -150,6 +150,18 @@ class ProductSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(image.url) if request else image.url
 
 
+class ProductDetailSerializer(ProductSerializer):
+    size_chart = serializers.SerializerMethodField()
+
+    class Meta(ProductSerializer.Meta):
+        fields = ProductSerializer.Meta.fields + ("size_chart",)
+        read_only_fields = fields
+
+    def get_size_chart(self, obj):
+        chart = getattr(obj, "size_chart", None)
+        return None if chart is None else {"unit": "cm", "columns": chart.columns, "rows": chart.rows}
+
+
 class ProductCardSerializer(ProductSerializer):
     class Meta(ProductSerializer.Meta):
         fields = ("id", "name", "price", "image", "stock", "compare_at_price", "discount_percent", "review_average", "review_count")

@@ -114,3 +114,21 @@ def orders(request):
 def order_detail(request, pk):
     order = get_object_or_404(Order, user=request.user, pk=pk, idempotency_key__isnull=False)
     return Response(order_data(order))
+
+
+PUBLIC_EVENTS = set(Order.Status.values) | {
+    "confirm_fee", "verify_payment", "mark_attempted", "refund_requested", "refund_confirmed", "refund_withdrawn",
+}
+
+
+@never_cache
+@api_view(["GET"])
+@authentication_classes([SessionAuthentication])
+@permission_classes([CustomerPermission])
+def order_timeline(request, pk):
+    order = get_object_or_404(Order, user=request.user, pk=pk, idempotency_key__isnull=False)
+    events = order.events.filter(kind__in=PUBLIC_EVENTS).order_by("-created_at", "-pk")[:100]
+    return Response({"events": [{
+        "kind": event.kind, "status": event.status, "payment_status": event.payment_status or None,
+        "created_at": event.created_at.isoformat(),
+    } for event in reversed(events)]})

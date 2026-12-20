@@ -54,3 +54,28 @@ class RefundMigrationTests(TransactionTestCase):
     def restore_latest(self):
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+    def test_seller_api_migration_preserves_existing_store_and_inventory(self):
+        old = [("store", "0025_store_identity")]
+        new = [("store", "0026_seller_api")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(old)
+        self.addCleanup(self.restore_latest)
+        apps = executor.loader.project_state(old).apps
+        public_id = uuid4()
+        apps.get_model("store", "StoreIdentity").objects.create(pk=1, public_id=public_id)
+        category = apps.get_model("store", "Category").objects.create(name="Existing", slug="existing")
+        product = apps.get_model("store", "Product").objects.create(category=category, name="Existing")
+        variant = apps.get_model("store", "ProductVariant").objects.create(
+            product=product, price=Decimal("25"), stock_qty=3, sku="EXISTING",
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(new)
+        apps = executor.loader.project_state(new).apps
+        self.assertEqual(apps.get_model("store", "StoreIdentity").objects.get().public_id, public_id)
+        saved = apps.get_model("store", "ProductVariant").objects.get(pk=variant.pk)
+        self.assertEqual((saved.product_id, saved.price, saved.stock_qty, saved.sku),
+                         (product.pk, Decimal("25"), 3, "EXISTING"))
+        self.assertFalse(apps.get_model("store", "SellerSession").objects.exists())
+        self.assertFalse(apps.get_model("store", "ProductSizeChart").objects.exists())

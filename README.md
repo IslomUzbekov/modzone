@@ -186,12 +186,12 @@ python manage.py runserver
 
 | Область | Реализованные контракты |
 | --- | --- |
-| Витрина и каталог | GET `/api/storefront/`, `/api/catalog/options/`, `/api/categories/`, `/api/products/` и их детали. |
-| Авторизация | GET `/api/auth/session/`, POST `/api/auth/telegram/`, `/api/auth/logout/`, OIDC start/callback и `welcome/` в рабочей копии 20G. Session + CSRF. |
-| Покупатель | `/api/auth/preferences/`, `/api/favorites/`, `/api/checkout/options/`, GET/POST `/api/orders/` и GET собственного `/api/orders/{id}/`. |
+| Витрина и каталог | GET `/api/store/`, `/api/storefront/`, `/api/catalog/options/`, `/api/categories/`, `/api/products/` и их детали. |
+| Авторизация | GET `/api/auth/session/`, POST `/api/auth/telegram/`, `/api/auth/logout/`, OIDC start/callback и `welcome/`. Session + CSRF. |
+| Покупатель | `/api/auth/preferences/`, `/api/favorites/`, `/api/checkout/options/`, GET/POST `/api/orders/` и GET собственного `/api/orders/{id}/` и его `timeline/`. |
 | Отзывы | `/api/products/{id}/reviews/`, собственный отзыв и фото под `mine/`, доступ к файлам через `/api/review-photos/{id}/`. |
 
-Актуальные маршруты определяет [store/urls.py](backend/store/urls.py). Данные клиента и права проверяются сервером. Для Seller предложен отдельный `/api/seller/v1/` с локальной staff-сессией. Роли магазина, подтверждение оплаты и возврата, складские операции и доступ к контактам получают раздельные разрешения и аудит. Customer API расширяется аддитивно.
+Актуальные маршруты определяет [store/urls.py](backend/store/urls.py). Данные клиента и права проверяются сервером. Seller API работает под `/api/seller/v1/` с отдельной сессией сотрудника. Полный [контракт API](docs/api.md). Роли магазина, подтверждение оплаты и возврата, складские операции и доступ к контактам получают раздельные разрешения и аудит. Customer API расширяется аддитивно.
 
 ## API каталога
 

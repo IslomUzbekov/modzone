@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
 from .views import favorites, orders, preferences, reviews, storefront, telegram_auth
@@ -9,6 +9,8 @@ router = SimpleRouter()
 router.register('categories', CategoryViewSet, basename='category')
 router.register('products', ProductViewSet, basename='product')
 urlpatterns = router.urls + [
+    path("seller/v1/", include("store.seller_urls")),
+    path("store/", storefront.store_identity),
     path("storefront/", storefront.storefront),
     path("products/<int:product_id>/reviews/", reviews.review_list),
     path("products/<int:product_id>/reviews/mine/", reviews.own_review),
@@ -22,6 +24,7 @@ urlpatterns = router.urls + [
     path("orders/", orders.orders),
     path("auth/preferences/", preferences.preferences),
     path("orders/<int:pk>/", orders.order_detail),
+    path("orders/<int:pk>/timeline/", orders.order_timeline),
     path("auth/session/", telegram_auth.session),
     path("auth/welcome/", telegram_auth.complete_welcome),
     path("auth/telegram/", telegram_auth.mini_login),

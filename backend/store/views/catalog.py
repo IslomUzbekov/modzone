@@ -14,7 +14,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from store.models import Category, Order, OrderItem, Product, ProductReview, ProductVariant, StorefrontBrand, normalize_color
-from store.serializers import CategorySerializer, ProductSerializer
+from store.serializers import CategorySerializer, ProductDetailSerializer, ProductSerializer
 
 
 def completed_sales():
@@ -108,11 +108,14 @@ class ProductViewSet(ReadOnlyModelViewSet):
     search_fields = ["name", "name_uz"]
     queryset = Product.objects.filter(is_published=True).order_by("pk")
 
+    def get_serializer_class(self):
+        return ProductDetailSerializer if self.action == "retrieve" else super().get_serializer_class()
+
     def get_queryset(self):
         queryset = super().get_queryset()
         variants = public_variants()
         if self.action != "list":
-            return product_cards(queryset, variants)
+            return product_cards(queryset.select_related("size_chart"), variants)
 
         params = CatalogFilters(data=self.request.query_params.dict())
         params.is_valid(raise_exception=True)

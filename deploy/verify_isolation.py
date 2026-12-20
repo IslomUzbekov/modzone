@@ -35,12 +35,16 @@ from store.models import (Category, Order, Product, ProductReview, ProductVarian
                           TelegramProfile)
 from store.services.checkout import place_order
 from store.services.notification_delivery import dispatch_one
+from store.services.store_roles import group_name
+from django.contrib.auth.models import Group
 
 label = os.environ["FIXTURE_LABEL"]
 identifier = int(os.environ["FIXTURE_TELEGRAM_ID"])
 quantity = int(os.environ["FIXTURE_STOCK"])
 buyer = User.objects.create_user("buyer-fixture")
 User.objects.create_superuser("staff-fixture", password=os.environ["FIXTURE_PASSWORD"])
+seller = User.objects.create_user("seller-fixture", password=os.environ["FIXTURE_PASSWORD"], is_staff=True)
+seller.groups.add(Group.objects.get(name=group_name("owner")))
 TelegramProfile.objects.create(user=buyer, telegram_id=identifier, can_message=True, notify_confirmation=True)
 category = Category.objects.create(name="Fixture", slug="fixture")
 product = Product.objects.create(category=category, name=label, is_published=True)
@@ -186,6 +190,22 @@ class Store:
         assert result[0] == 200 and result[2].endswith("/admin/")
         return client
 
+    def login_seller(self):
+        client = self.opener()
+        session = json.loads(self.read("/api/seller/v1/session/", client=client)[1])
+        assert session["employee"] is None
+        body = json.dumps({"username": "seller-fixture", "password": self.password}).encode()
+        result = self.read("/api/seller/v1/login/", data=body, headers={
+            "Content-Type": "application/json", "X-CSRFToken": session["csrf_token"], "Origin": self.https,
+        }, client=client)
+        assert result[0] == 200
+        assert json.loads(result[1])["employee"]["username"] == "seller-fixture"
+        assert self.read("/api/seller/v1/orders/1/", client=client)[0] == 200
+        assert self.read("/api/seller/v1/review-photos/1/", client=client)[0] == 200
+        assert self.read("/api/review-photos/1/", client=client)[0] == 404
+        assert self.read("/api/orders/1/", client=client)[0] == 403
+        return client
+
     def backup_to(self, target):
         dump = self.compose("exec", "-T", "db", "pg_dump", "-U", "fixture", "-d", "synthetic", "-Fc", capture=True)
         media = self.compose("exec", "-T", "backend", "tar", "-C", "/data", "-cf", "-", "media", "media_reviews", capture=True)
@@ -225,6 +245,15 @@ def run(directory):
             product = json.loads(store.read("/api/products/1/")[1])
             assert product["name"] == label and product["variants"][0]["stock_qty"] == stock - 1
         assert a.identity != b.identity
+        seller_a = a.login_seller()
+        b.login_seller()
+        assert a.read("/api/seller/v1/orders/1/")[0] == 401
+        assert json.loads(a.read("/api/store/")[1])["id"] == str(a.identity)
+        assert json.loads(b.read("/api/store/")[1])["id"] == str(b.identity)
+        token = next(cookie.value for handler in seller_a.handlers if hasattr(handler, "cookiejar")
+                     for cookie in handler.cookiejar if cookie.name.endswith("_seller"))
+        cookie = {"Cookie": f"modzone_{b.identity.hex}_seller={token}"}
+        assert b.read("/api/seller/v1/orders/1/", headers=cookie, client=b.opener())[0] == 401
         assert a.read("/api/review-photos/1/")[1] != b.read("/api/review-photos/1/")[1]
         staff_a = a.login_staff()
         b.login_staff()
@@ -241,7 +270,7 @@ def run(directory):
         assert restored.read("/api/review-photos/1/")[1] == a.read("/api/review-photos/1/")[1]
         assert restored.read("/api/orders/1/")[1] == a.read("/api/orders/1/")[1]
         assert b.read("/media/fixture.txt")[1] == b"Synthetic B"
-        print("PASS two-store customer/staff sessions, catalog, stock, orders, protected media, mocked routing and isolated restore")
+        print("PASS two-store customer/seller/admin sessions, catalog, stock, orders, protected media, mocked routing and isolated restore")
     finally:
         for store in instances:
             assert store.project.startswith("modzone-synthetic-")

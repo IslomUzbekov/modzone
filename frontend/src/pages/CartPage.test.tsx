@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
 import { storefrontRequest } from '../api/storefront'
 import { productApi } from '../api/productApi'
-import { CartProvider } from '../contexts/CartContext'
+import { CartProvider, useCart } from '../contexts/CartContext'
 import { LanguageProvider, useLanguage } from '../contexts/LanguageContext'
 import { Product } from '../types/product'
 import CartPage from './CartPage'
@@ -117,4 +117,22 @@ test('requires login at checkout and keeps the public cart link', async () => {
     </MemoryRouter>)
     expect(await screen.findByRole('button', { name: 'Войти через Telegram' })).toBeEnabled()
     expect(screen.getByRole('link', { name: 'Корзина (1)' })).toHaveAttribute('href', '/cart')
+})
+
+
+test('keeps carts for separate stores isolated from each other and from legacy storage', () => {
+    const read = (key: string) => JSON.parse(localStorage.getItem(key) ?? '[]')
+    const a = '114e5d0b-d1b3-46ee-9b62-7838beecaa15'
+    const b = '214e5d0b-d1b3-46ee-9b62-7838beecaa15'
+    localStorage.setItem(storageKey + ':' + a, JSON.stringify([line(10, 2)]))
+    store(line(11, 1))
+    const Count = () => <span>{useCart().lines.reduce((total, item) => total + item.quantity, 0)} in cart</span>
+    const first = render(<CartProvider storeId={b}><Count /></CartProvider>)
+    expect(screen.getByText('0 in cart')).toBeInTheDocument()
+    expect(read(storageKey + ':' + b)).toEqual([])
+    first.unmount()
+    render(<CartProvider storeId={a}><Count /></CartProvider>)
+    expect(screen.getByText('2 in cart')).toBeInTheDocument()
+    expect(read(storageKey + ':' + a)).toEqual([line(10, 2)])
+    expect(saved()).toEqual([line(11, 1)])
 })

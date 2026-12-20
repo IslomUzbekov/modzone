@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.files.storage import default_storage
 from django.db.models import Exists, Max, OuterRef, Prefetch, Q, Subquery, Sum
 from django.utils import timezone
@@ -11,6 +12,7 @@ from store.models import (
     normalize_color, promotion_target,
 )
 from store.services.checkout import delivery_offer, store_settings
+from store.services.store_identity import public_store_id
 from store.serializers import CategorySerializer, ProductCardSerializer, get_catalog_language
 from store.views.catalog import audience_scope, completed_sales, product_cards, public_facet_values, public_variants
 
@@ -188,4 +190,16 @@ def storefront(request):
             "products": serialize(item.visible_products),
         } for item in collections if item.visible_products],
         "sections": [section for section in sections if section["products"]],
+    })
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def store_identity(request):
+    configured = StorefrontBrand.objects.values_list("audiences", flat=True).filter(pk=1).first()
+    return Response({
+        "id": public_store_id(),
+        "languages": [code for code, _ in settings.LANGUAGES],
+        "directions": [direction for direction in configured or [] if direction in Audience.values],
     })

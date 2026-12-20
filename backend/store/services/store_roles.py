@@ -4,7 +4,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 
-from store.models import Product, ProductVariant, RoleChange
+from store.models import Product, ProductVariant, RoleChange, SellerSession
 from store.services.checkout import OrderError
 
 
@@ -100,6 +100,7 @@ def set_staff_roles(employee_id, actor, roles, enabled):
     was_enabled = employee.is_active
     employee.is_active = enabled
     employee.save(update_fields=("is_active",))
+    SellerSession.objects.filter(employee=employee).delete()
     return RoleChange.objects.create(
         actor=actor, employee=employee, previous_roles=sorted(previous), roles=sorted(names),
         was_enabled=was_enabled, enabled=enabled,

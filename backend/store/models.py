@@ -902,3 +902,30 @@ class StorefrontCollection(LocalizedContentMixin, models.Model):
 
     def __str__(self):
         return self.get_localized_name()
+
+
+class ProductSizeChart(models.Model):
+    product = models.OneToOneField(Product, related_name="size_chart", on_delete=models.CASCADE)
+    columns = models.JSONField()
+    rows = models.JSONField()
+
+
+class SellerSession(models.Model):
+    digest = models.CharField(max_length=64, primary_key=True)
+    employee = models.ForeignKey(User, on_delete=models.CASCADE)
+    password_marker = models.CharField(max_length=64)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class SellerLoginLimit(models.Model):
+    digest = models.CharField(max_length=64, primary_key=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class SellerOperation(models.Model):
+    key = models.UUIDField(primary_key=True)
+    employee = models.ForeignKey(User, on_delete=models.PROTECT)
+    digest = models.CharField(max_length=64)
+    response = models.JSONField(null=True, default=None)
+    created_at = models.DateTimeField(auto_now_add=True)

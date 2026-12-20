@@ -197,6 +197,10 @@ def review_photo(request, photo_id):
     has_access = request.user.pk == review.customer_id or request.user.has_perm("store.change_productreview")
     if not is_public and not has_access:
         raise Http404
+    return read_review_photo(photo)
+
+
+def read_review_photo(photo):
     try:
         source = photo.image.open("rb")
     except FileNotFoundError:
