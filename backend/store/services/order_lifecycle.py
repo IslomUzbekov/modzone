@@ -48,10 +48,11 @@ def _restore(order):
 @transaction.atomic
 def manage_order(pk, actor, operation, *, amount=None, note="", sellable_return=False, payment_reference=""):
     can_change = actor is not None and actor.is_authenticated and actor.has_perm("store.change_order")
-    if operation == "verify_payment" and (not can_change or not can_confirm_payment(actor)):
-        log_financial_denial(pk, actor, "verify_payment")
-        raise OrderError("forbidden")
-    if not can_change:
+    if operation == "verify_payment":
+        if not can_confirm_payment(actor) or not (can_change or actor.has_perm("store.view_order")):
+            log_financial_denial(pk, actor, "verify_payment")
+            raise OrderError("forbidden")
+    elif not can_change:
         raise OrderError("forbidden")
     order = Order.objects.select_for_update().get(pk=pk)
     if not order.idempotency_key:

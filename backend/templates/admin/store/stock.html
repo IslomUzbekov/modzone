@@ -1,0 +1,7 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>{{ variant.sku }} · {{ variant.stock_qty }}</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Сохранить остаток</button></form>
+<h2>История корректировок</h2>
+<ul>{% for event in history %}<li>{{ event.action_time }} · {{ event.user }} · {{ event.get_change_message }}</li>{% empty %}<li>Корректировок нет.</li>{% endfor %}</ul>
+{% endblock %}

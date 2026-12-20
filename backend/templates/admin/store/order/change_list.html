@@ -1,6 +1,9 @@
 {% extends "admin/change_list.html" %}
 {% block object-tools-items %}
     {{ block.super }}
+    {% if can_assign_roles %}
+        <li><a href="{% url 'admin:store_staff_roles' %}">Роли сотрудников</a></li>
+    {% endif %}
     {% if can_view_financial_report %}
         <li><a href="{% url 'admin:store_financial_report' %}">Финансовый отчёт</a></li>
     {% endif %}

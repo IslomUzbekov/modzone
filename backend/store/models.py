@@ -225,6 +225,10 @@ class ProductVariant(models.Model):
     class Meta:
         verbose_name = _("Product variant")
         verbose_name_plural = _("Product variants")
+        permissions = [
+            ("change_variant_price", "Can change variant prices"),
+            ("adjust_variant_stock", "Can adjust variant stock"),
+        ]
         ordering = ("pk",)
         constraints = [
             models.UniqueConstraint(
@@ -446,6 +450,8 @@ class Order(models.Model):
         permissions = [
             ("confirm_payment", "Can confirm incoming payments"),
             ("view_customer_contacts", "Can view customer contacts"),
+            ("view_active_customer_contacts", "Can view contacts for active orders"),
+            ("view_masked_customer_contacts", "Can view masked customer contacts"),
         ]
         constraints = [
             models.UniqueConstraint(fields=("user", "idempotency_key"), name="unique_order_request"),
@@ -550,6 +556,19 @@ class TelegramProfile(models.Model):
     notify_delivery = models.BooleanField(default=False)
     notify_marketing = models.BooleanField(default=False)
     notification_language = models.CharField(max_length=2, choices=[("ru", "Русский"), ("uz", "O‘zbekcha")], default="uz")
+
+
+class RoleChange(models.Model):
+    actor = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    employee = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    previous_roles = models.JSONField(default=list)
+    roles = models.JSONField(default=list)
+    was_enabled = models.BooleanField()
+    enabled = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        permissions = [("assign_store_roles", "Can manage store employee roles")]
 
 
 class CustomerAnonymization(models.Model):

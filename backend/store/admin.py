@@ -3,8 +3,10 @@ from uuid import uuid4
 
 from django import forms
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
-from django.contrib.auth.models import User
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth.admin import GroupAdmin, UserAdmin
+from django.contrib.auth.models import Group, User
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.admin.widgets import AdminTextInputWidget
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models, transaction
@@ -30,6 +32,7 @@ from .models import (
     OrderNotification,
     ProductReview,
     Refund,
+    RoleChange,
     StoreSettings,
     Product,
     ProductImage,
@@ -49,6 +52,9 @@ from .services.order_lifecycle import (
     TERMINAL, TRANSITIONS, can_confirm_payment, manage_order, requires_refund_before_cancellation,
 )
 from .services.refunds import PERMISSIONS as REFUND_PERMISSIONS, has_refund_permission, manage_refund
+from .services.store_roles import (
+    DELEGATED_ROLES, ROLE_LABELS, adjust_stock, audit_variant, group_name, has_staff_permission, roles_of, set_staff_roles,
+)
 
 
 
@@ -110,7 +116,9 @@ class ProductVariantForm(forms.ModelForm):
             current_stock = ProductVariant.objects.select_for_update().values_list(
                 "stock_qty", flat=True,
             ).get(pk=self.instance.pk)
-            if data.get("stock_at_load") != current_stock:
+            if "stock_qty" not in self.fields:
+                self.instance.stock_qty = current_stock
+            elif data.get("stock_at_load") != current_stock:
                 self.add_error("stock_qty", "Остаток изменился. Обновите страницу перед сохранением.")
         return data
 
@@ -139,6 +147,19 @@ class ProductVariantInline(admin.StackedInline):
     form = ProductVariantForm
     formset = VariantInlineFormSet
     extra = 1
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = []
+        if not has_staff_permission(request.user, "store.change_variant_price"):
+            readonly.extend(("price", "compare_at_price"))
+        if not request.user.is_superuser:
+            readonly.append("stock_qty")
+        return readonly
+
+    def has_add_permission(self, request, obj=None):
+        return super().has_add_permission(request, obj) and has_staff_permission(
+            request.user, "store.change_variant_price",
+        )
 
 
 class ImageColorChoiceField(forms.ChoiceField):
@@ -294,6 +315,16 @@ class ProductAdmin(admin.ModelAdmin):
             Product.objects.select_for_update().only("pk").get(pk=obj.pk)
         return obj
 
+    def save_formset(self, request, form, formset, change):
+        super().save_formset(request, form, formset, change)
+        if formset.model is ProductVariant:
+            for row in formset.forms:
+                if not row.instance.pk or row.cleaned_data.get("DELETE"):
+                    continue
+                for key in ("price", "compare_at_price", "stock_qty"):
+                    if key in row.changed_data:
+                        audit_variant(request.user, row.instance, key, row.initial.get(key), getattr(row.instance, key))
+
     @admin.display(description=_("Name"), ordering="name")
     def display_name(self, obj):
         return obj.get_localized_name(get_language())
@@ -350,12 +381,26 @@ class OrderItemInline(admin.TabularInline):
         return False
 
 
+def may_read_order_contacts(actor, order):
+    return can_view_customer_contacts(actor) or bool(
+        order and order.status in TRANSITIONS and has_staff_permission(actor, "store.view_active_customer_contacts")
+    )
+
+
 class OrderEventInline(admin.TabularInline):
     model = OrderEvent
     extra = 0
     can_delete = False
     fields = ("kind", "actor", "previous_status", "status", "amount", "note", "created_at")
     readonly_fields = fields
+
+    def get_fields(self, request, obj=None):
+        return self.get_readonly_fields(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.fields if may_read_order_contacts(request.user, obj) else tuple(
+            field for field in self.fields if field != "note"
+        )
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(refund__isnull=True, financial_case__isnull=True).exclude(
@@ -422,7 +467,7 @@ class OrderOperationForm(forms.Form):
     payment_reference = forms.CharField(label="Номер подтверждения входящего перевода", max_length=160, required=False)
     sellable_return = forms.BooleanField(label="Товар на складе и пригоден к продаже", required=False)
 
-    def __init__(self, *args, order, payment_confirmation_allowed, **kwargs):
+    def __init__(self, *args, order, payment_confirmation_allowed, order_processing_allowed, **kwargs):
         super().__init__(*args, **kwargs)
         transitions = TRANSITIONS.get(order.status, set())
         if order.payment_status == Order.PaymentStatus.REFUND_PENDING:
@@ -445,6 +490,8 @@ class OrderOperationForm(forms.Form):
                 or (order.status == Order.Status.CANCELLED and order.payment_status == Order.PaymentStatus.REFUNDED)
                 ) and not order.stock_restored:
             choices.append(("restock_return", "Подтвердить возврат товара на склад"))
+        if not order_processing_allowed:
+            choices = [(operation, label) for operation, label in choices if operation == "verify_payment"]
         self.fields["operation"].choices = [("", "Выберите действие"), *choices]
 
 
@@ -456,15 +503,21 @@ class OrderAdmin(admin.ModelAdmin):
     search_fields = ("=pk", "items__product_name")
 
     def get_exclude(self, request, obj=None):
-        if not can_view_customer_contacts(request.user):
+        if not may_read_order_contacts(request.user, obj):
             return (*self.exclude, *self.contact_fields)
         return self.exclude
 
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
-        if not can_view_customer_contacts(request.user):
-            return tuple(field for field in fields if field not in self.contact_fields)
+        if not may_read_order_contacts(request.user, obj):
+            fields = tuple(field for field in fields if field not in self.contact_fields)
+            if has_staff_permission(request.user, "store.view_masked_customer_contacts"):
+                fields += ("masked_phone",)
         return fields
+
+    @admin.display(description="Контакт (маскированный)")
+    def masked_phone(self, order):
+        return f"•••{order.phone[-2:]}" if order.phone else "—"
 
     def get_search_fields(self, request):
         if can_view_customer_contacts(request.user):
@@ -481,6 +534,7 @@ class OrderAdmin(admin.ModelAdmin):
     def changelist_view(self, request, extra_context=None):
         return super().changelist_view(request, {
             **(extra_context or {}), "can_view_financial_report": can_view_financial_report(request.user),
+            "can_assign_roles": has_staff_permission(request.user, "store.assign_store_roles"),
         })
 
     def get_search_results(self, request, queryset, search_term):
@@ -503,7 +557,15 @@ class OrderAdmin(admin.ModelAdmin):
             "can_manage_refunds": any(has_refund_permission(request.user, codename)
                                       for codename in set(REFUND_PERMISSIONS.values())),
         }
-        return super().change_view(request, object_id, form_url, context)
+        view = super().change_view(request, object_id, form_url, context)
+        order = getattr(view, "context_data", {}).get("original") if hasattr(view, "context_data") else None
+        if order is not None and may_read_order_contacts(request.user, order):
+            self.log_change(request, order, "Customer contact fields viewed")
+            if can_anonymize(request.user):
+                view.context_data["privacy_customer_id"] = order.user_id
+        if order is not None and can_confirm_payment(request.user):
+            view.context_data["can_confirm_incoming_payment"] = True
+        return view
 
     def get_urls(self):
         return [
@@ -606,15 +668,19 @@ class OrderAdmin(admin.ModelAdmin):
         order = get_object_or_404(self.get_queryset(request), pk=pk, idempotency_key__isnull=False)
         can_change = self.has_change_permission(request, order)
         payment_confirmation_allowed = can_confirm_payment(request.user)
-        if request.method == "POST" and request.POST.get("operation") == "verify_payment" and (
-            not can_change or not payment_confirmation_allowed
-        ):
-            log_financial_denial(pk, request.user, "verify_payment")
-            raise PermissionDenied
-        if not can_change:
+        can_confirm_in_admin = payment_confirmation_allowed and self.has_view_or_change_permission(request, order)
+        if request.method == "POST":
+            if request.POST.get("operation") == "verify_payment":
+                if not can_confirm_in_admin:
+                    log_financial_denial(pk, request.user, "verify_payment")
+                    raise PermissionDenied
+            elif not can_change:
+                raise PermissionDenied
+        if not (can_change or can_confirm_in_admin):
             raise PermissionDenied
         form = OrderOperationForm(
-            request.POST or None, order=order, payment_confirmation_allowed=payment_confirmation_allowed,
+            request.POST or None, order=order, payment_confirmation_allowed=can_confirm_in_admin,
+            order_processing_allowed=can_change,
         )
         if request.method == "POST" and form.is_valid():
             try:
@@ -787,16 +853,54 @@ class ProtectedUserAdmin(UserAdmin):
         return actions
 
     def has_delete_permission(self, request, obj=None):
-        return bool(obj and obj.is_staff and super().has_delete_permission(request, obj))
+        return bool(request.user.is_superuser and obj and obj.is_staff and super().has_delete_permission(request, obj))
 
     def has_change_permission(self, request, obj=None):
-        return super().has_change_permission(request, obj) and not (obj and hasattr(obj, "anonymization"))
+        return (request.user.is_superuser and super().has_change_permission(request, obj)
+                and not (obj and hasattr(obj, "anonymization")))
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser and super().has_add_permission(request)
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_view_permission(request, obj)
 
     def get_urls(self):
         return [
+            path("store-roles/", self.admin_site.admin_view(self.staff_roles), name="store_staff_roles"),
             path("<int:pk>/anonymize/", self.admin_site.admin_view(self.anonymize), name="store_customer_anonymize"),
             *super().get_urls(),
         ]
+
+    def staff_roles(self, request):
+        if not has_staff_permission(request.user, "store.assign_store_roles"):
+            raise PermissionDenied
+
+        class StaffRoleForm(forms.Form):
+            employee = forms.IntegerField(label="ID сотрудника", min_value=1)
+            roles = forms.MultipleChoiceField(label="Роли", required=False, widget=forms.CheckboxSelectMultiple)
+            enabled = forms.BooleanField(label="Доступ включён", required=False, initial=True)
+
+        form = StaffRoleForm(request.POST or None)
+        allowed = set(ROLE_LABELS) - {"customer"} if request.user.is_superuser else DELEGATED_ROLES
+        form.fields["roles"].choices = [(role, label) for role, label in ROLE_LABELS.items() if role in allowed]
+        if request.method == "POST" and form.is_valid():
+            try:
+                set_staff_roles(form.cleaned_data["employee"], request.user, form.cleaned_data["roles"],
+                                form.cleaned_data["enabled"])
+            except User.DoesNotExist:
+                form.add_error("employee", "Сотрудник не найден.")
+            except OrderError as error:
+                if error.code == "forbidden":
+                    raise PermissionDenied from error
+                form.add_error(None, "Проверьте сочетание ролей и запуск provision_store_roles.")
+            else:
+                return HttpResponseRedirect(request.path)
+        employees = User.objects.filter(is_staff=True, is_superuser=False).prefetch_related("groups").order_by("pk")
+        return TemplateResponse(request, "admin/store/staff_roles.html", {
+            **self.admin_site.each_context(request), "title": "Роли сотрудников", "form": form,
+            "employees": [(employee, roles_of(employee)) for employee in employees],
+        })
 
     def anonymize(self, request, pk):
         if not can_anonymize(request.user):
@@ -815,4 +919,95 @@ class ProtectedUserAdmin(UserAdmin):
         return TemplateResponse(request, "admin/store/customer_anonymize.html", {
             **self.admin_site.each_context(request), "title": "Обезличивание клиента",
             "customer_id": customer.pk, "completed": hasattr(customer, "anonymization"), "form": form,
+        })
+
+
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class ProtectedGroupAdmin(GroupAdmin):
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_view_permission(request, obj)
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_delete_permission(request, obj)
+
+
+class ReadOnlyAuditAdmin(admin.ModelAdmin):
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(RoleChange)
+class RoleChangeAdmin(ReadOnlyAuditAdmin):
+    list_display = ("actor", "employee", "created_at", "enabled")
+
+
+@admin.register(CustomerAnonymization)
+class CustomerAnonymizationAdmin(ReadOnlyAuditAdmin):
+    list_display = ("customer_id", "actor", "reason", "created_at")
+
+
+class StockAdjustmentForm(forms.Form):
+    expected = forms.IntegerField(widget=forms.HiddenInput)
+    stock = forms.IntegerField(label="Новый остаток", min_value=0, max_value=2**31 - 1)
+    reason = forms.ChoiceField(label="Причина", choices=[
+        ("count", "Инвентаризация"), ("receipt", "Поступление"), ("correction", "Корректировка"),
+    ])
+
+
+@admin.register(ProductVariant)
+class InventoryAdmin(ReadOnlyAuditAdmin):
+    list_display = ("sku", "product", "size", "color", "stock_qty", "stock_link")
+    fields = ("sku", "product", "size", "color", "stock_qty", "is_active")
+    list_select_related = ("product",)
+    search_fields = ("sku", "product__name", "product__name_uz")
+
+    @admin.display(description="Склад")
+    def stock_link(self, variant):
+        return format_html('<a href="{}">Остаток и история</a>', reverse("admin:store_variant_stock", args=[variant.pk]))
+
+    def get_urls(self):
+        return [
+            path("<int:pk>/stock/", self.admin_site.admin_view(self.stock), name="store_variant_stock"),
+            *super().get_urls(),
+        ]
+
+    def stock(self, request, pk):
+        if not has_staff_permission(request.user, "store.adjust_variant_stock"):
+            raise PermissionDenied
+        variant = get_object_or_404(ProductVariant, pk=pk)
+        form = StockAdjustmentForm(request.POST or None, initial={"expected": variant.stock_qty, "stock": variant.stock_qty})
+        if request.method == "POST" and form.is_valid():
+            try:
+                adjust_stock(pk, request.user, **form.cleaned_data)
+            except OrderError as error:
+                if error.code == "forbidden":
+                    raise PermissionDenied from error
+                form.add_error(None, "Остаток изменился. Обновите страницу перед повтором.")
+            else:
+                return HttpResponseRedirect(request.path)
+        history = LogEntry.objects.filter(
+            content_type=ContentType.objects.get_for_model(variant), object_id=str(pk),
+        ).select_related("user").order_by("-action_time")
+        if not has_staff_permission(request.user, "store.change_variant_price"):
+            history = history.filter(user=request.user)
+        return TemplateResponse(request, "admin/store/stock.html", {
+            **self.admin_site.each_context(request), "title": "Корректировка остатков",
+            "variant": variant, "form": form, "history": history,
         })

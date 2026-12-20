@@ -1,0 +1,6 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Сохранить роли</button></form>
+<h2>Сотрудники</h2>
+<ul>{% for employee, roles in employees %}<li>{{ employee.pk }} · {{ employee.username }} · {% if not employee.is_active %}доступ отключён · {% endif %}{{ roles|join:", " }}</li>{% empty %}<li>Сотрудников нет.</li>{% endfor %}</ul>
+{% endblock %}

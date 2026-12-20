@@ -7,6 +7,12 @@
     {% if can_manage_refunds %}
         <li><a href="{% url 'admin:store_order_refund' original.pk %}">Возврат оплаты</a></li>
     {% endif %}
+    {% if privacy_customer_id %}
+        <li><a href="{% url 'admin:store_customer_anonymize' privacy_customer_id %}">Обезличивание клиента</a></li>
+    {% endif %}
+    {% if can_confirm_incoming_payment and not has_change_permission and original.idempotency_key %}
+        <li><a href="{% url 'admin:store_order_operations' original.pk %}">Подтвердить оплату</a></li>
+    {% endif %}
     {% if has_change_permission and original.idempotency_key %}
         <li><a href="{% url 'admin:store_order_operations' original.pk %}">Действия с заказом</a></li>
     {% endif %}
