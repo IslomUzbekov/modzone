@@ -1,6 +1,8 @@
-# Getting Started with Create React App
+# Modzone Customer Frontend
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Действующая клиентская витрина использует CRA, React, TypeScript и React Router. Stage 15 переносит дизайн из отдельного Design Lab, оставляя существующий CRA-контур и серверные контракты. Seller Vite — отдельное запланированное приложение. См. [README Modzone](../README.md).
+
+Из папки frontend выполняйте `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `npm run lint -- --no-cache` и `npm test -- --watchAll=false --runInBand <наборы>`. Сборку `npm run build` запускайте с необходимым окружением и проверяйте через утверждённый процесс релиза. Ниже сохранён справочник команд CRA.
 
 ## Available Scripts
 
@@ -25,7 +27,7 @@ Builds the app for production to the `build` folder.\
 It correctly bundles React in production mode and optimizes the build for the best performance.
 
 The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+Артефакт сборки готов к проверке и утверждённой публикации.
 
 See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
 
