@@ -72,7 +72,7 @@ export default function HomePage() {
                 <div className="store-frame store-hero__inner">
                     <div className="store-hero__copy" aria-live="polite">
                         <h1 id="home-hero-heading" className="store-heading">{hero?.title || (ru ? 'Найдите свой стиль' : 'O‘z uslubingizni toping')}</h1>
-                        {(hero?.subtitle || !hero && data?.brand.tagline) && <p>{hero?.subtitle || data?.brand.tagline}</p>}
+                        {(hero?.subtitle || (!hero && data?.brand.tagline)) && <p>{hero?.subtitle || data?.brand.tagline}</p>}
                         <Link className="store-action store-hero__cta" to={hero?.link || '/catalog'}>
                             {coverAction}
                             <Icon name="right" size={18} />

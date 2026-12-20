@@ -1,0 +1,99 @@
+name: ${MODZONE_PROJECT:?Set a unique Compose project name}
+
+x-application: &application
+  image: ${MODZONE_BACKEND_IMAGE:-modzone-backend:staging}
+  build:
+    context: ./backend
+    dockerfile: Dockerfile.deploy
+  init: true
+  env_file: ["${MODZONE_APP_ENV:?Set the path to a private application env file}"]
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.production
+    MODZONE_LOAD_DOTENV: "0"
+    MODZONE_TRUST_PROXY_SSL: "1"
+    MODZONE_MEDIA_ROOT: /data/media
+    MODZONE_STATIC_ROOT: /data/static
+    DB_HOST: db
+    DB_PORT: "5432"
+  volumes:
+    - public_media:/data/media
+    - private_media:/data/media_reviews
+    - static:/data/static
+  networks: [store_db, store_http]
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: ["${MODZONE_POSTGRES_ENV:?Set the path to a private PostgreSQL env file}"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [store_db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  backend:
+    <<: *application
+    restart: unless-stopped
+    command: ["/app/start-store"]
+    healthcheck:
+      test: ["CMD", "python", "/app/config/container_health.py"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    stop_grace_period: 40s
+
+  worker:
+    <<: *application
+    profiles: [notifications]
+    restart: on-failure
+    command: ["python", "manage.py", "run_notification_worker"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    stop_grace_period: 20s
+
+  proxy:
+    image: ${MODZONE_PROXY_IMAGE:-modzone-proxy:staging}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.deploy
+    restart: unless-stopped
+    environment:
+      SITE_HOST: ${MODZONE_PUBLIC_HOST:?Set the public host}
+    ports:
+      - "${MODZONE_BIND_IP:-127.0.0.1}:${MODZONE_HTTPS_PORT:?Set an independent HTTPS port}:8443"
+    networks: [store_http]
+    volumes:
+      - type: bind
+        source: ./deploy/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+      - type: bind
+        source: ${MODZONE_TLS_CONFIG:-./deploy/tls.staging.caddy}
+        target: /etc/caddy/store-tls
+        read_only: true
+      - public_media:/srv/media:ro
+      - static:/srv/static:ro
+      - proxy_data:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+
+networks:
+  store_db:
+    internal: true
+  store_http:
+
+volumes:
+  postgres:
+  public_media:
+  private_media:
+  static:
+  proxy_data:

@@ -1,0 +1,29 @@
+FROM python:3.12-trixie AS build
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /build
+RUN command -v gcc && command -v pg_config
+COPY requirements.txt requirements-deploy.txt ./
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements-deploy.txt
+
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 modzone && useradd --uid 10001 --gid 10001 --no-create-home modzone \
+    && mkdir -p /data/media /data/media_reviews /data/static \
+    && touch /data/media/.keep /data/media_reviews/.keep /data/static/.keep \
+    && chown -R 10001:10001 /data
+COPY --from=build /wheels /wheels
+COPY requirements.txt requirements-deploy.txt ./
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements-deploy.txt && rm -rf /wheels
+COPY manage.py ./
+COPY config/ ./config/
+COPY store/ ./store/
+COPY locale/ ./locale/
+COPY templates/ ./templates/
+COPY --chmod=755 deploy-start.sh /app/start-store
+RUN sed -i 's/\r$//' /app/start-store
+USER 10001:10001
+EXPOSE 8000
+CMD ["/app/start-store"]

@@ -10,7 +10,7 @@ export default function TelegramAccess({ children }: { children: ReactNode }) {
     const { language } = useLanguage()
     const ru = language === 'ru'
     const inTelegram = Boolean(getTelegramApp()?.initData)
-    if (!bot || inTelegram && session?.user) return <>{children}</>
+    if (!bot || (inTelegram && session?.user)) return <>{children}</>
 
     const label = inTelegram
         ? (denied ? (ru ? 'Аккаунт пока не допущен к демо' : 'Bu hisobga demo uchun ruxsat berilmagan')

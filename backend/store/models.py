@@ -765,6 +765,19 @@ class Favorite(models.Model):
         constraints = [models.UniqueConstraint(fields=("user", "product"), name="unique_customer_favorite")]
 
 
+class StoreIdentity(models.Model):
+    public_id = models.UUIDField(unique=True, editable=False)
+    provisioned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="store_identity_singleton")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Store identity is immutable")
+        return super().save(*args, **kwargs)
+
+
 class StorefrontBrand(models.Model):
     audiences = models.JSONField("Аудитории магазина", default=list, blank=True, validators=[validate_audiences])
     contact_phone = models.CharField("Телефон", max_length=32, blank=True, validators=[

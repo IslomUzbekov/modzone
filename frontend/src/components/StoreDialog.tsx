@@ -40,7 +40,7 @@ export default function StoreDialog({ title, closeLabel, onClose, children, pres
         const dx = event.clientX - press.x
         const dy = Math.abs(event.clientY - press.y)
         if (!press.dragging) {
-            if (dx <= -10 || dy >= 10 && dy >= dx) {
+            if (dx <= -10 || (dy >= 10 && dy >= dx)) {
                 swipe.current = null
                 return
             }

@@ -57,8 +57,8 @@ export default function CatalogPage() {
     })
     const showAudiences = !audience && audiences.length > 1 && !id && !search.toString() && !focused
     const showCategories = !showAudiences && !path.has('category') && mains.length > 1 &&
-        (path.get('browse') === 'categories' || !search.has('search') && !search.has('collection')
-            && !search.has('ordering') && !filterNames.some(name => search.has(name)) && !search.has('page') && !path.has('browse') && !focused)
+        (path.get('browse') === 'categories' || (!search.has('search') && !search.has('collection')
+            && !search.has('ordering') && !filterNames.some(name => search.has(name)) && !search.has('page') && !path.has('browse') && !focused))
     const navigationOnly = showAudiences || showCategories
     if (!navigationOnly && mains.length === 1 && !path.has('category') && !search.has('collection') && path.get('browse') !== 'all') {
         path.delete('browse')

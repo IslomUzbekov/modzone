@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 # Isolated test and demo settings never load a local secrets file.
 if (os.environ.get('MODZONE_LOAD_DOTENV') == '1'
-        and os.environ.get('DJANGO_SETTINGS_MODULE') not in {'config.settings.test', 'config.settings.demo', 'config.settings.demo_live'}):
+        and os.environ.get('DJANGO_SETTINGS_MODULE') not in {'config.settings.test', 'config.settings.demo', 'config.settings.demo_live', 'config.settings.production'}):
     load_dotenv(Path(__file__).resolve().parents[2] / '.env')
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.

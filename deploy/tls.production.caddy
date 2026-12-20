@@ -1,0 +1,4 @@
+# Automatic HTTPS requires public DNS and reachable HTTPS. Mount this file explicitly.
+tls {
+    issuer acme
+}
