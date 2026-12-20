@@ -113,3 +113,21 @@ test('saves opt-in preferences separately and keeps unavailable delivery permiss
         csrf: 'fixture-csrf', body: { ...prefs, notify_confirmation: true },
     })
 })
+
+test('buys only the selected variant and preserves the existing cart', async () => {
+    request.mockImplementation(async path => {
+        if (path === 'auth/session/') return session
+        if (path === 'checkout/options/') return { pickup: 'Shop', delivery: null, payments: ['cash'] }
+        if (path === 'favorites/?lang=ru') return []
+        return order
+    })
+    const saved = localStorage.getItem(cartKey)
+    open('/checkout?buy=1.10.1.' + 'a'.repeat(32))
+    fireEvent.change(await screen.findByLabelText('Телефон'), { target: { value: '+998901234567' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Самовывоз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить заказ' }))
+    expect(await screen.findByRole('heading', { name: 'Заказ принят' })).toBeInTheDocument()
+    expect(request.mock.calls.find(([path]) => path === 'orders/')?.[1]?.body)
+        .toMatchObject({ items: [{ variant_id: 10, quantity: 1 }] })
+    expect(localStorage.getItem(cartKey)).toBe(saved)
+})

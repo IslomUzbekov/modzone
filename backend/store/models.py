@@ -536,6 +536,7 @@ class TelegramProfile(models.Model):
         User, on_delete=models.CASCADE, related_name="telegram_profile",
     )
     telegram_id = models.PositiveBigIntegerField(unique=True)
+    welcome_completed = models.BooleanField(default=False)
     browser_subject = models.CharField(max_length=255, null=True, unique=True)
     can_message = models.BooleanField(default=False)
     notify_confirmation = models.BooleanField(default=False)

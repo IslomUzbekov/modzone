@@ -87,6 +87,12 @@ export default function TelegramRuntime() {
                 panel.dispatchEvent(new Event('cancel', { cancelable: true }))
                 return
             }
+            const focused = document.activeElement
+            if (focused instanceof HTMLInputElement && focused.closest('.catalog-search')) {
+                focused.dispatchEvent(new Event('modzone:search-back', { bubbles: true }))
+                focused.blur()
+                return
+            }
             if (checkoutChanged.current && checkout() && !window.confirm(language === 'ru'
                 ? 'Вернуться? Введённые данные заказа будут потеряны.'
                 : 'Orqaga qaytasizmi? Kiritilgan buyurtma ma’lumotlari yo‘qoladi.')) return

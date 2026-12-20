@@ -119,6 +119,7 @@ def _session_data(request):
         profile = None
     return {
         "user": {"name": request.user.get_full_name()} if profile else None,
+        "welcome_completed": profile.welcome_completed if profile else None,
         "csrf": get_token(request),
         "oidc_available": _oidc_configured(),
     }
@@ -128,6 +129,21 @@ def _session_data(request):
 @never_cache
 def session(request):
     return JsonResponse(_session_data(request))
+
+
+@require_POST
+@csrf_protect
+@never_cache
+def complete_welcome(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"code": "sign_in"}, status=403)
+    profiles = TelegramProfile.objects.filter(user=request.user)
+    allowed = getattr(settings, "MODZONE_DEMO_TELEGRAM_IDS", None)
+    if allowed is not None:
+        profiles = profiles.filter(telegram_id__in=allowed)
+    if not profiles.update(welcome_completed=True):
+        return JsonResponse({"code": "sign_in"}, status=403)
+    return JsonResponse({"completed": True})
 
 
 @require_POST
@@ -168,6 +184,16 @@ def sign_out(request):
     return JsonResponse(_session_data(request))
 
 
+def _login_destination(requested):
+    if isinstance(requested, str) and (requested in RETURN_ROUTES or re.fullmatch(
+        r"/checkout\?buy=[1-9]\d{0,14}\.[1-9]\d{0,14}\.[1-9]\d{0,2}\.[a-f0-9]{32}",
+        requested,
+        flags=re.ASCII,
+    )):
+        return requested
+    return "/checkout"
+
+
 @require_POST
 @csrf_protect
 @never_cache
@@ -179,7 +205,7 @@ def oidc_start(request):
     except ValueError:
         return JsonResponse({"code": "invalid_request"}, status=400)
     requested = body.get("return_to") if isinstance(body, dict) else None
-    destination = requested if isinstance(requested, str) and requested in RETURN_ROUTES else "/checkout"
+    destination = _login_destination(requested)
     flow = {
         "state": secrets.token_urlsafe(32), "nonce": secrets.token_urlsafe(32),
         "verifier": secrets.token_urlsafe(48), "started": int(time.time()), "return_to": destination,
@@ -238,14 +264,12 @@ def oidc_callback(request):
     ):
         return HttpResponseRedirect("/checkout?login=failed")
     request.session.pop("telegram_oidc", None)
-    destination = flow.get("return_to", "/checkout")
-    if destination not in RETURN_ROUTES:
-        destination = "/checkout"
+    destination = _login_destination(flow.get("return_to"))
     try:
         claims = validate_id_token(exchange_code(code, flow["verifier"]), flow["nonce"])
         with transaction.atomic():
             profile = _profile(request, telegram_id(claims.get("id")), claims.get("name"), subject=claims["sub"])
     except (IntegrityError, ValueError, TypeError, KeyError, OSError, jwt.PyJWTError):
-        return HttpResponseRedirect(destination + "?login=failed")
+        return HttpResponseRedirect(destination + ("&" if "?" in destination else "?") + "login=failed")
     login(request, profile.user, backend="django.contrib.auth.backends.ModelBackend")
     return HttpResponseRedirect(destination)

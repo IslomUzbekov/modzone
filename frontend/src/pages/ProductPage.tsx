@@ -1,7 +1,9 @@
+import ProductList from '../components/ProductList'
+import { useStorefront } from '../contexts/StorefrontContext'
 import ProductReviews from '../components/ProductReviews'
 import { isAxiosError } from 'axios'
-import { CSSProperties, ReactNode, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { productApi } from '../api/productApi'
 import Icon from '../components/Icon'
@@ -11,8 +13,9 @@ import { useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product, ProductVariant } from '../types/product'
 import { getTelegramApp } from '../utils/telegram'
-import { colorSwatch, formatMinorPrice, localizedColor, priceToMinor, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
+import { colorSwatch, localizedColor, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './ProductPage.css'
+import './Discovery.css'
 
 const messages = {
     ru: {
@@ -41,7 +44,7 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
     const back = typeof from === 'string' && /^\/(?:$|catalog(?:\?|$)|category\/\d+(?:\?|$))/.test(from) ? from : '/catalog'
     const [photoId, setPhotoId] = useState<number>()
     const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
-    const [aspect, setAspect] = useState<number>()
+    const touch = useRef<{ x: number; y: number } | undefined>(undefined)
     const text = messages[language]
     const photos = useMemo(() => visiblePhotos(product, color), [product, color])
     const photo = photos.find(({ id }) => id === photoId) ?? photos[0]
@@ -57,12 +60,23 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
         <div className="product-details__gallery" data-thumbnails={showThumbnails || undefined}>
             {!getTelegramApp()?.BackButton && <Link className="store-icon-button" to={back}
                 aria-label={language === 'ru' ? 'Вернуться в каталог' : 'Katalogga qaytish'}><Icon name="back" /></Link>}
-            <div className="product-details__photo" style={{ '--photo-aspect': aspect } as CSSProperties}>
+            <FavoriteButton id={product.id} language={language} />
+            <div className="product-details__photo" onTouchStart={event => {
+                const finger = event.touches[0]
+                touch.current = { x: finger.clientX, y: finger.clientY }
+            }} onTouchEnd={event => {
+                const start = touch.current
+                touch.current = undefined
+                if (!start || photos.length < 2) return
+                const finger = event.changedTouches[0]
+                const dx = finger.clientX - start.x
+                if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(finger.clientY - start.y)) return
+                const index = photos.findIndex(item => item.id === photo?.id)
+                setPhotoId(photos[(index + (dx < 0 ? 1 : photos.length - 1)) % photos.length].id)
+            }}>
                 {url && !failed.has(url) ? (
-                    <img key={url} src={url} alt={photo?.alt || product.name} onLoad={({ currentTarget }) => {
-                        const { naturalWidth, naturalHeight } = currentTarget
-                        if (naturalWidth && naturalHeight) setAspect((previous) => previous ?? naturalWidth / naturalHeight)
-                    }} onError={() => setFailed((previous) => new Set(previous).add(url))} />
+                    <img key={url} src={url} alt={photo?.alt || product.name}
+                        onError={() => setFailed((previous) => new Set(previous).add(url))} />
                 ) : <span className="product-details__photo-empty">{text.noImage}</span>}
             </div>
             {showThumbnails && (
@@ -70,8 +84,6 @@ const Gallery = ({ product, color, language }: { product: Product; color: string
                     {photos.map((item, index) => (
                         <button key={item.id} type="button" aria-label={text.photo + ' ' + (index + 1)}
                             aria-pressed={item.id === photo?.id} onClick={() => setPhotoId(item.id)}>
-                            {failed.has(productImageUrl(item.image) ?? '') ? <Icon name="info" size={17} />
-                                : <img src={productImageUrl(item.image)} alt="" loading={index < 4 ? 'eager' : 'lazy'} />}
                         </button>
                     ))}
                 </div>
@@ -88,6 +100,7 @@ const CartPurchase = ({ productId, variant, language }: {
     productId: number; variant: ProductVariant; language: Language
 }) => {
     const { lines, add } = useCart()
+    const navigate = useNavigate()
     const text = messages[language]
     const item = { productId, variantId: variant.id }
     const inCart = lines.find((line) => line.productId === productId && line.variantId === variant.id)?.quantity ?? 0
@@ -114,14 +127,7 @@ const CartPurchase = ({ productId, variant, language }: {
                 </span>
             </div>
             <PurchaseBar>
-                <div className="product-details__bar-total">
-                    <strong className="product-details__bar-total-value">{formatMinorPrice(priceToMinor(variant.price) * BigInt(count || 1), language)}</strong>
-                    {variant.compare_at_price && Boolean(variant.discount_percent) && <div>
-                        <del>{formatMinorPrice(priceToMinor(variant.compare_at_price) * BigInt(count || 1), language)}</del>
-                        <span className="price-display__badge">−{variant.discount_percent}%</span>
-                    </div>}
-                </div>
-                <button className="product-details__cart store-action" type="button" disabled={!count} onClick={() => {
+                <button className="product-details__cart store-secondary" type="button" disabled={!count} onClick={() => {
                     add(item, count, variant.stock_qty)
                     setQuantity(1)
                     setAdded(true)
@@ -129,6 +135,10 @@ const CartPurchase = ({ productId, variant, language }: {
                     <Icon name={added ? 'check' : 'bag'} size={19} />
                     <span>{text.cart}</span>
                 </button>
+                <button className="product-details__buy store-action" type="button" disabled={variant.stock_qty < 1} onClick={() => {
+                    const intent = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+                    navigate('/checkout?buy=' + [productId, variant.id, Math.min(quantity, variant.stock_qty), intent].join('.'))
+                }}>{language === 'ru' ? 'Купить сейчас' : 'Hozir sotib olish'}</button>
             </PurchaseBar>
         </div>
     )
@@ -136,6 +146,8 @@ const CartPurchase = ({ productId, variant, language }: {
 
 const ProductDetails = ({ id, language }: { id: number; language: Language }) => {
     const text = messages[language]
+    const { data: storefront, loading: storeLoading } = useStorefront()
+    const [similar, setSimilar] = useState<Product[]>([])
     const [product, setProduct] = useState<Product>()
     const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
     const [attempt, setAttempt] = useState(0)
@@ -158,6 +170,17 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
         })
         return () => { active = false }
     }, [id, language, attempt])
+
+    const category = product?.category
+    const storefrontReady = !!storefront && !storeLoading
+    useEffect(() => {
+        if (!category || !storefrontReady) return
+        const controller = new AbortController()
+        productApi.list(language, new URLSearchParams({ category: String(category) }).toString(), controller.signal)
+            .then(({ results }) => { if (!controller.signal.aborted) setSimilar(results.filter(item => item.id !== id).slice(0, 4)) })
+            .catch(() => { if (!controller.signal.aborted) setSimilar([]) })
+        return () => controller.abort()
+    }, [category, id, language, storefrontReady])
 
     if (status === 'loading') return (
         <div className="product-details__notice" role="status">
@@ -189,8 +212,10 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
         <article className="product-details">
             <Gallery product={product} color={variant ? color : ''} language={language} />
             <div className="product-details__info">
-                <div className="product-details__title"><h1 className="store-heading">{product.name}</h1>
-                    <FavoriteButton id={product.id} language={language} /></div>
+                <div className="product-details__title"><h1 className="store-heading">{product.name}</h1></div>
+                {product.review_average != null && !!product.review_count && <a className="product-details__rating" href="#reviews">
+                    <Icon name="star" size={15} /> {product.review_average.toLocaleString(language === 'ru' ? 'ru-RU' : 'uz-UZ')} ({product.review_count})
+                </a>}
                 <div className="product-details__summary" aria-live="polite">
                     {price !== null && (
                         <p className="product-details__price">
@@ -251,7 +276,16 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                     <summary><Icon name="info" size={19} />{language === 'ru' ? 'Описание' : 'Tavsif'}<Icon name="right" size={16} /></summary>
                     <p className="product-details__description">{product.description}</p>
                 </details>}
+                {storefront?.contacts?.terms && <details className="product-details__information">
+                    <summary><Icon name="truck" size={19} />{language === 'ru' ? 'Доставка и возврат' : 'Yetkazish va qaytarish'}<Icon name="right" size={16} /></summary>
+                    <p>{storefront.contacts.terms}</p>
+                </details>}
                 <ProductReviews productId={product.id} language={language} />
+                {!!similar.length && <section className="home-section" aria-labelledby="similar-heading">
+                    <header className="home-section__heading"><h2 id="similar-heading">
+                        {language === 'ru' ? 'Похожие товары' : 'O‘xshash mahsulotlar'}</h2></header>
+                    <ProductList products={similar} language={language} layout="rail" />
+                </section>}
             </div>
         </article>
     )

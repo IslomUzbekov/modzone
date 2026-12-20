@@ -9,6 +9,7 @@ import ProductPage from './ProductPage'
 let mockId = '1'
 
 jest.mock('react-router-dom', () => ({
+    useNavigate: () => jest.fn(),
     useParams: () => ({ id: mockId }),
     useLocation: () => ({ state: null }),
     Link: ({ to, children, ...props }: React.ComponentProps<'a'> & { to: string }) => <a href={to} {...props}>{children}</a>,
@@ -181,7 +182,11 @@ test('adds selected variants, merges repeated adds and respects remaining stock'
     fireEvent.click(button('Чёрный'))
     fireEvent.click(button('Увеличить количество'))
     expect(button('Добавить в корзину')).toHaveAccessibleName('Добавить в корзину')
-    expect(screen.getByText(/60\s000 сум/, { selector: 'strong' })).toHaveClass('product-details__bar-total-value')
+    expect(screen.getByText(/^30\s000 сум$/, { selector: '.price-display__current' })).toBeVisible()
+    const buy = screen.getByRole('button', { name: 'Купить сейчас' })
+    const bar = buy.closest('.product-details__bar')
+    expect(bar).toContainElement(button('Добавить в корзину'))
+    expect(bar).not.toHaveTextContent('сум')
     expect(screen.getByRole('heading', { name: 'Отзывы' })).toBeVisible()
     fireEvent.click(button('Добавить в корзину'))
     expect(JSON.parse(localStorage.getItem('modzone_cart_v1') ?? 'null')).toEqual([
@@ -190,18 +195,15 @@ test('adds selected variants, merges repeated adds and respects remaining stock'
     ])
 })
 
-test('keeps the gallery frame when another thumbnail loads and handles a failed photo', async () => {
+test('swipes within a stable gallery frame and handles a failed photo', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Футболка' })
     const front = screen.getByAltText('White front')
-    Object.defineProperties(front, { naturalWidth: { value: 1200 }, naturalHeight: { value: 800 } })
-    fireEvent.load(front)
-    expect(front.parentElement?.style.getPropertyValue('--photo-aspect')).toBe('1.5')
-    fireEvent.click(button('Фото 2'))
+    const frame = front.parentElement!
+    fireEvent.touchStart(frame, { touches: [{ clientX: 165, clientY: 50 }] })
+    fireEvent.touchEnd(frame, { changedTouches: [{ clientX: 65, clientY: 54 }] })
     const back = screen.getByAltText('White back')
-    Object.defineProperties(back, { naturalWidth: { value: 800 }, naturalHeight: { value: 1200 } })
-    fireEvent.load(back)
-    expect(back.parentElement?.style.getPropertyValue('--photo-aspect')).toBe('1.5')
+    expect(back.parentElement).toBe(frame)
     fireEvent.error(back)
     expect(screen.getByText('Изображение недоступно')).toBeInTheDocument()
     fireEvent.click(button('Фото 1'))

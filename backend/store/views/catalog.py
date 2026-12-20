@@ -85,6 +85,7 @@ class CatalogFilters(serializers.Serializer):
     ordering = serializers.ChoiceField(choices=("newest", "price", "-price", "-discount", "-popularity", "-rating", "-reviews"), required=False)
     audience = serializers.ChoiceField(choices=Audience.values, required=False)
     deals = serializers.BooleanField(required=False)
+    min_rating = serializers.IntegerField(min_value=1, max_value=5, required=False)
 
     def validate(self, attrs):
         if {"min_price", "max_price"} <= attrs.keys() and attrs["min_price"] > attrs["max_price"]:
@@ -145,6 +146,8 @@ class ProductViewSet(ReadOnlyModelViewSet):
             queryset = queryset.filter(Exists(variants.filter(product_id=OuterRef("pk"))))
 
         queryset = product_cards(queryset, variants)
+        if "min_rating" in filters:
+            queryset = queryset.filter(review_average__gte=filters["min_rating"])
         order = filters.get("ordering")
         if order == "newest":
             queryset = queryset.order_by("-created_at", "-pk")

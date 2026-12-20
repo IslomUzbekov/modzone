@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import editorial from '../assets/storefront-editorial.jpg'
 import Icon from '../components/Icon'
+import CategoryIcon from '../components/CategoryIcon'
 import ProductList from '../components/ProductList'
 import { useLanguage } from '../contexts/LanguageContext'
 import { CollectionSection, useStorefront } from '../contexts/StorefrontContext'
@@ -20,6 +21,7 @@ export default function HomePage() {
     const promotions = data?.promotions ?? []
     const bannerIndex = Math.max(0, promotions.findIndex(({ id }) => id === bannerId))
     const hero = promotions[bannerIndex]
+    const photographed = (data?.categories ?? []).filter(category => category.image)
     const collections = (data?.collections ?? []).filter(({ products }) => products.length > 0)
 
     function productSection(key: string, title: string, products: ProductPreview[] = [], to?: string, rail = false) {
@@ -90,8 +92,32 @@ export default function HomePage() {
                     <button className="store-action" type="button" onClick={retry}>{ru ? 'Повторить' : 'Qayta urinish'}</button>
                 </div>}
 
-                {productSection('new', ru ? 'Новинки' : 'Yangiliklar',
-                    data?.sections.find(({ kind }) => kind === 'new')?.products, '/catalog?ordering=newest', true)}
+                {(data?.benefits?.pickup || data?.benefits?.delivery) && <ul className="home-fulfillment">
+                    {data.benefits.delivery && <li><Icon name="truck" size={16} />{ru ? 'Доставка' : 'Yetkazib berish'}</li>}
+                    {data.benefits.pickup && <li><Icon name="pin" size={16} />{ru ? 'Самовывоз' : 'Olib ketish'}</li>}
+                    <li><Icon name="receipt" size={16} />{ru ? 'При получении' : 'Olganda to‘lash'}</li>
+                </ul>}
+                {data?.contacts?.terms && <div className="home-benefit"><Icon name="truck" size={19} />
+                    <span>{data.contacts.terms}</span>
+                </div>}
+                {!!data?.categories.length && <nav className="home-quick" aria-label={ru ? 'Категории' : 'Kategoriyalar'}>
+                    {data.categories.map(category => <Link key={category.id} to={'/category/' + category.id}>
+                        <CategoryIcon slug={category.slug} /><span>{category.name}</span>
+                    </Link>)}
+                </nav>}
+                {!!photographed.length && <section className="home-section" aria-labelledby="home-categories">
+                    <header className="home-section__heading">
+                        <h2 id="home-categories">{ru ? 'По категориям' : 'Kategoriyalar bo‘yicha'}</h2>
+                        <Link className="store-text-action" to="/catalog">{viewAll}<Icon name="right" size={16} /></Link>
+                    </header>
+                    <ul className="home-collection-grid">{photographed.map(category => <li key={category.id}>
+                        <Link className="home-collection" to={'/category/' + category.id}>
+                            <img src={productImageUrl(category.image)} alt="" loading="lazy" /><span>{category.name}</span>
+                        </Link>
+                    </li>)}</ul>
+                </section>}
+                {collectionSection(collections.filter(({ kind }) => kind !== 'recommendations'),
+                    'store-collections', ru ? 'Подборки' : 'To‘plamlar')}
                 {promotions.some(({ link }) => link === '/catalog?deals=true') ? <section className="home-section" aria-labelledby="home-deals">
                     <header className="home-section__heading"><h2 id="home-deals">{ru ? 'Скидки и акции' : 'Chegirma va aksiyalar'}</h2>
                         <Link className="store-text-action" to="/catalog?deals=true">{viewAll}<Icon name="right" size={16} /></Link></header>
@@ -105,8 +131,21 @@ export default function HomePage() {
                     </ul>
                 </section> : productSection('deals', ru ? 'Скидки и акции' : 'Chegirma va aksiyalar',
                     data?.sections.find(({ kind }) => kind === 'deals')?.products, '/catalog?deals=true')}
-                {collectionSection(collections.filter(({ kind }) => kind !== 'recommendations'),
-                    'store-collections', ru ? 'Подборки' : 'To‘plamlar')}
+                {productSection('new', ru ? 'Новинки' : 'Yangiliklar',
+                    data?.sections.find(({ kind }) => kind === 'new')?.products, '/catalog?ordering=newest')}
+                {productSection('best', ru ? 'Бестселлеры' : 'Eng ko‘p sotilganlar',
+                    data?.sections.find(({ kind }) => kind === 'best')?.products, '/catalog?ordering=-popularity')}
+                {data?.contacts?.telegram && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(data.contacts.telegram) &&
+                    <section className="home-support">
+                        <Icon name="reviews" size={20} />
+                        <a href={'https://t.me/' + data.contacts.telegram} target="_blank" rel="noreferrer">
+                            {ru ? 'Поддержка в Telegram' : 'Telegram orqali yordam'}
+                        </a>
+                    </section>}
+                <div className="home-support">
+                    <Icon name="bell" size={20} />
+                    <Link to="/notifications">{ru ? 'Уведомления в Telegram' : 'Telegram bildirishnomalari'}</Link>
+                </div>
                 {data?.contacts && Object.values(data.contacts).some(Boolean) && <footer className="home-store-info">
                     {data.contacts.phone && <a href={'tel:' + data.contacts.phone.replace(/[^+0-9]/g, '')}><Icon name="phone" size={17} />{data.contacts.phone}</a>}
                     {data.contacts.address && <span><Icon name="pin" size={17} />{data.contacts.address}</span>}

@@ -1,5 +1,5 @@
 from django.core.files.storage import default_storage
-from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery, Sum
+from django.db.models import Exists, Max, OuterRef, Prefetch, Q, Subquery, Sum
 from django.utils import timezone
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
@@ -10,6 +10,7 @@ from store.models import (
     Category, Product, ProductImage, Promotion, StorefrontBrand, StorefrontCollection,
     normalize_color, promotion_target,
 )
+from store.services.checkout import delivery_offer, store_settings
 from store.serializers import CategorySerializer, ProductCardSerializer, get_catalog_language
 from store.views.catalog import audience_scope, completed_sales, product_cards, public_facet_values, public_variants
 
@@ -20,25 +21,47 @@ def _public_image(request, image):
     return request.build_absolute_uri(image.url) if image else None
 
 
+def _navigation_image(request, name):
+    return request.build_absolute_uri(default_storage.url(name)) if name else None
+
+
+def _product_photos(products):
+    return ProductImage.objects.filter(product__in=products).exclude(image="").order_by("sort_order", "pk")
+
+
+def _category_photos(products, parents):
+    cover = _product_photos(products).filter(product__category_id=OuterRef("category_id")).values("image")[:1]
+    rows = products.exclude(category_id=None).order_by("category_id").values("category_id").distinct()
+    photos = {}
+    for category_id, image in rows.annotate(cover=Subquery(cover)).values_list("category_id", "cover"):
+        visited = set()
+        while category_id is not None and category_id not in visited:
+            visited.add(category_id)
+            if not photos.get(category_id):
+                photos[category_id] = image
+            category_id = parents.get(category_id)
+    return photos
+
+
 @api_view(["GET"])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def catalog_options(request):
     language = get_catalog_language({"request": request})
     selected = request.query_params.get("audience")
+    brand = StorefrontBrand.objects.filter(pk=1).first()
+    public = Product.objects.filter(is_published=True)
+    products = audience_scope(public, selected)
     categories = list(Category.objects.order_by("pk"))
-    configured = StorefrontBrand.objects.filter(pk=1).values_list("audiences", flat=True).first()
-    if configured:
-        products = audience_scope(Product.objects.filter(is_published=True), selected)
-        wanted = set(products.values_list("category_id", flat=True))
-        known = {category.pk: category.parent_id for category in categories}
-        pending = list(wanted)
-        while pending:
-            parent = known.get(pending.pop())
-            if parent is not None and parent not in wanted:
-                wanted.add(parent)
-                pending.append(parent)
-        categories = [category for category in categories if category.pk in wanted]
+    parents = {category.pk: category.parent_id for category in categories}
+    photos = _category_photos(products, parents)
+    categories = [category for category in categories if category.pk in photos]
+    audiences = {}
+    for value in (brand.audiences if brand else []):
+        items = audience_scope(public, value)
+        if items.exists():
+            cover = _product_photos(items).values_list("image", flat=True).first()
+            audiences[value] = _navigation_image(request, cover)
 
     colors = {}
     for name in public_facet_values("color"):
@@ -50,7 +73,13 @@ def catalog_options(request):
         if name.strip():
             sizes.setdefault(name.strip().casefold(), name.strip())
     return Response({
-        "categories": CategorySerializer(categories, many=True, context={"request": request}).data,
+        "categories": [
+            {**item, "image": _navigation_image(request, photos[item["id"]])}
+            for item in CategorySerializer(categories, many=True, context={"request": request}).data
+        ],
+        "direct_categories": list(products.order_by().values_list("category_id", flat=True).distinct()),
+        "audiences": audiences,
+        "price_max": public_variants().filter(product__in=products).aggregate(highest=Max("price"))["highest"],
         "colors": [{"value": key, "label": label} for key, label in colors.items()],
         "sizes": list(sizes.values()),
         "popularity": completed_sales().exists(),
@@ -66,6 +95,7 @@ def storefront(request):
     context = {"request": request}
     language = get_catalog_language(context)
     brand = StorefrontBrand.objects.filter(pk=1).first() or StorefrontBrand()
+    checkout = store_settings()
     now = timezone.now()
     promotions = list(Promotion.objects.filter(is_published=True).filter(
         Q(starts_at__isnull=True) | Q(starts_at__lte=now),
@@ -111,7 +141,7 @@ def storefront(request):
             thumb=Subquery(category_photo),
         ).order_by("pk")[:8]
         category_cards = [{
-            "id": category.pk, "name": category.get_localized_name(language),
+            "id": category.pk, "name": category.get_localized_name(language), "slug": category.slug,
             "image": request.build_absolute_uri(default_storage.url(category.thumb)) if category.thumb else None,
         } for category in categories]
 
@@ -139,6 +169,10 @@ def storefront(request):
             else (brand.tagline or brand.tagline_uz),
         },
         "audiences": [value for value in Audience.values if value in brand.audiences],
+        "benefits": {
+            "pickup": checkout.pickup_enabled and bool(checkout.pickup_details.strip()),
+            "delivery": delivery_offer(checkout) is not None,
+        },
         "contacts": {
             "phone": brand.contact_phone, "address": brand.contact_address, "telegram": brand.contact_telegram,
             "hours": brand.contact_hours, "terms": brand.contact_terms,

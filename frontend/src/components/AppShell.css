@@ -189,3 +189,10 @@ html:has(.store-dialog[open]) { overflow: hidden; }
 .store-favorite-notice { position: fixed; z-index: 5; inset: auto 14px calc(var(--nav-height) + var(--safe-bottom) + 14px);
     width: max-content; max-width: calc(100% - 28px); margin: 0 auto; padding: 9px 13px; border: 1px solid var(--line);
     border-radius: var(--control-radius); font-size: .84rem; background: var(--elevated); color: var(--error); }
+
+@media (max-width: 767px) {
+    .store-shell .cart-page { gap: 12px; }
+    .store-shell :is(.cart-page__panel, .store-state, .review-own) { border-radius: 15px; }
+    .store-shell .order-summary { font-size: .88rem; }
+    .store-shell .store-wordmark { font-size: 1.08rem; }
+}

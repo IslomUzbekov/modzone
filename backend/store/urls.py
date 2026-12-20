@@ -23,6 +23,7 @@ urlpatterns = router.urls + [
     path("auth/preferences/", preferences.preferences),
     path("orders/<int:pk>/", orders.order_detail),
     path("auth/session/", telegram_auth.session),
+    path("auth/welcome/", telegram_auth.complete_welcome),
     path("auth/telegram/", telegram_auth.mini_login),
     path("auth/logout/", telegram_auth.sign_out),
     path("auth/oidc/start/", telegram_auth.oidc_start),

@@ -3,6 +3,7 @@ import { StorefrontError, storefrontRequest } from '../api/storefront'
 
 interface Session {
     user: { name: string } | null
+    welcome_completed?: boolean | null
     csrf: string
     oidc_available: boolean
 }

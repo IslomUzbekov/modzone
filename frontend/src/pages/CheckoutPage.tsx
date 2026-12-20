@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { productApi } from '../api/productApi'
 import { storefrontRequest, StorefrontError } from '../api/storefront'
 import Icon from '../components/Icon'
@@ -31,9 +31,9 @@ function focusOrderConfirmation(heading: HTMLHeadingElement | null) {
 
 const attemptStorageKey = 'modzone_checkout_attempt'
 
-function readAttempt(): CheckoutAttempt | null {
+function readAttempt(storageKey: string): CheckoutAttempt | null {
     try {
-        const value = JSON.parse(sessionStorage.getItem(attemptStorageKey) ?? 'null')
+        const value = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
         return value && typeof value.cart === 'string' && typeof value.key === 'string'
             && /^[a-f0-9]{32}$/.test(value.key) && (value.language === 'ru' || value.language === 'uz')
             ? { cart: value.cart, key: value.key, language: value.language } : null
@@ -42,10 +42,10 @@ function readAttempt(): CheckoutAttempt | null {
     }
 }
 
-function rememberAttempt(attempt: CheckoutAttempt | null) {
+function rememberAttempt(storageKey: string, attempt: CheckoutAttempt | null) {
     try {
-        if (attempt) sessionStorage.setItem(attemptStorageKey, JSON.stringify(attempt))
-        else sessionStorage.removeItem(attemptStorageKey)
+        if (attempt) sessionStorage.setItem(storageKey, JSON.stringify(attempt))
+        else sessionStorage.removeItem(storageKey)
     } catch {
         // In-memory retries still work when session storage is unavailable.
     }
@@ -85,7 +85,13 @@ const words = {
 export default function CheckoutPage() {
     const { session } = useAuth()
     const { language } = useLanguage()
-    const { lines, consume } = useCart()
+    const { lines: cartLines, consume } = useCart()
+    const [params] = useSearchParams()
+    const buy = params.get('buy')
+    const direct = buy?.match(/^([1-9]\d{0,14})\.([1-9]\d{0,14})\.([1-9]\d{0,2})\.([a-f0-9]{32})$/)
+    const lines = direct ? [{ productId: Number(direct[1]), variantId: Number(direct[2]), quantity: Number(direct[3]) }]
+        : buy !== null ? [] : cartLines
+    const storageKey = direct ? attemptStorageKey + '_direct' : attemptStorageKey
     const text = words[language]
     const [state, setState] = useState<{ key: string; options: Options; products: Product[] }>()
     const [loadError, setLoadError] = useState(false)
@@ -95,16 +101,16 @@ export default function CheckoutPage() {
     const [placing, setPlacing] = useState(false)
     const [issue, setIssue] = useState<'invalid' | 'failed' | 'changed' | 'conflict'>()
     const [order, setOrder] = useState<ShopperOrder>()
-    const [attempt, setAttempt] = useState(readAttempt)
+    const [attempt, setAttempt] = useState(() => readAttempt(storageKey))
     const busy = useRef(false)
     const ids = Array.from(new Set(lines.map((line) => line.productId))).sort().join(',')
     const ordered = Boolean(order)
-    const cart = lines.map(({ productId, variantId, quantity }) => [productId, variantId, quantity].join(':')).sort().join(',')
+    const cart = direct ? direct[0] : lines.map(({ productId, variantId, quantity }) => [productId, variantId, quantity].join(':')).sort().join(',')
     const existingAttempt = attempt?.cart === cart ? attempt : null
 
     useEffect(() => {
-        if (order && attempt && attempt.cart !== cart) rememberAttempt(null)
-    }, [order, attempt, cart])
+        if (!direct && order && attempt && attempt.cart !== cart) rememberAttempt(storageKey, null)
+    }, [order, attempt, cart, direct, storageKey])
     const refreshKey = [ids, language, reload].join('|')
     const refreshing = state?.key !== refreshKey
 
@@ -165,7 +171,7 @@ export default function CheckoutPage() {
                 language,
             }
             setAttempt(request)
-            rememberAttempt(request)
+            rememberAttempt(storageKey, request)
             const unit = BigInt(100)
             const result = await storefrontRequest<ShopperOrder>('orders/', {
                 csrf: session.csrf, idempotencyKey: request.key,
@@ -176,7 +182,7 @@ export default function CheckoutPage() {
                 },
             })
             setOrder(result)
-            consume(lines)
+            if (!direct) consume(lines)
         } catch (error) {
             setIssue(error instanceof StorefrontError && error.status === 400 ? 'invalid'
                 : error instanceof StorefrontError && error.code === 'idempotency_conflict' ? 'conflict'

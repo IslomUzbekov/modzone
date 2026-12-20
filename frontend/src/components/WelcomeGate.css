@@ -1,0 +1,15 @@
+.store-shell:has(.welcome) .store-nav { display: none; }
+.welcome { max-width: 640px; padding-block: 22px max(16px, var(--safe-bottom)); }
+.welcome__layout { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1fr); align-items: center;
+    min-height: clamp(330px, 64dvh, 520px); position: relative; isolation: isolate; gap: 4px; }
+.welcome__copy { z-index: 1; padding-bottom: 36px; }
+.welcome__copy h1 { font: 520 clamp(2.35rem, 10vw, 4.5rem)/.98 var(--editorial-font), Georgia, serif;
+    margin: .32em 0; letter-spacing: -.055em; overflow-wrap: normal; }
+.welcome__copy em { color: var(--brand); font-weight: inherit; font-size: .74em; }
+.welcome__copy p { max-width: 19ch; font-size: .84rem; color: var(--secondary); margin: 1rem 0 0; }
+.welcome__spark { font-size: 1.8rem; color: var(--brand); }
+.welcome__images { display: grid; align-content: center; gap: 8px; padding-block: 8px; }
+.welcome__images img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 72px 22px 22px 22px; background: var(--surface); }
+.welcome__images img + img { width: 76%; justify-self: end; aspect-ratio: 1; border-radius: 18px; transform: rotate(-6deg); }
+.welcome__action { display: grid; justify-items: end; margin-block: 12px; }
+.welcome__action p { max-width: 28ch; font-size: .84rem; }

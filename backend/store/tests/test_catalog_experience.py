@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from store.models import Category, Favorite, Product, ProductVariant, StorefrontBrand, StorefrontCollection
+from store.models import Category, Favorite, Product, ProductImage, ProductReview, ProductVariant, StorefrontBrand, StorefrontCollection, TelegramProfile
 
 
 class CatalogExperienceTests(TestCase):
@@ -75,3 +75,34 @@ class CatalogExperienceTests(TestCase):
         for _ in range(2):
             self.assertEqual(client.delete(item, HTTP_X_CSRFTOKEN=csrf).status_code, 200)
         self.assertFalse(Favorite.objects.exists())
+
+
+    def test_welcome_is_idempotent_and_scoped_to_the_authenticated_account(self):
+        first = TelegramProfile.objects.create(user=self.owner, telegram_id=123)
+        second = TelegramProfile.objects.create(user=self.other, telegram_id=456)
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        self.assertEqual(client.post("/api/auth/welcome/").status_code, 403)
+        state = client.get("/api/auth/session/").json()
+        self.assertFalse(state["welcome_completed"])
+        for _ in range(2):
+            self.assertEqual(client.post("/api/auth/welcome/", HTTP_X_CSRFTOKEN=state["csrf"]).status_code, 200)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertTrue(first.welcome_completed)
+        self.assertFalse(second.welcome_completed)
+        client.logout()
+        client.force_login(self.owner)
+        self.assertTrue(client.get("/api/auth/session/").json()["welcome_completed"])
+
+    def test_navigation_uses_assortment_photos_and_keeps_rating_filters_in_scope(self):
+        ProductImage.objects.create(product=self.first, image="products/example.jpg")
+        ProductReview.objects.create(product=self.first, customer=self.owner, rating=5, status="published")
+        ProductReview.objects.create(product=self.shared, customer=self.other, rating=5)
+        response = self.client.get("/api/catalog/options/?audience=women").json()
+        parent = next(category for category in response["categories"] if category["id"] == self.parent.pk)
+        self.assertTrue(parent["image"].endswith("/products/example.jpg"))
+        self.assertTrue(response["audiences"]["women"].endswith("/products/example.jpg"))
+        self.assertNotIn(self.men.pk, [category["id"] for category in response["categories"]])
+        products = self.client.get(f"/api/products/?audience=women&category={self.parent.pk}&min_rating=4").json()
+        self.assertEqual([product["id"] for product in products["results"]], [self.first.pk])

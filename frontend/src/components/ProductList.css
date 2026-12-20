@@ -89,3 +89,10 @@
 .home-section[aria-labelledby='home-deals'] .product-list--rail { grid-auto-columns: clamp(141px, 45%, 185px); column-gap: 11px; }
 .home-section[aria-labelledby='home-deals'] .product-card__body .price-display { font-size: .92rem; }
 .home-section[aria-labelledby='home-deals'] .product-card__media { aspect-ratio: 4 / 3; }
+
+
+.product-list:not(.product-list--rail) .product-card__media { border-radius: 13px; aspect-ratio: 3 / 4; }
+.product-card__discount { bottom: 5px; left: 5px; border-radius: 7px; }
+.product-card .store-favorite { background: transparent; border: 0; width: 44px; height: 44px; min-width: 0; }
+.product-card .store-favorite svg { width: 15px; height: 15px; }
+.product-card__rating { font-size: .73rem; }
