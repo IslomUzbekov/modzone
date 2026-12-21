@@ -102,6 +102,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "price",
             "image",
             "category",
+            "audience",
             "stock",
             "compare_at_price",
             "discount_percent",

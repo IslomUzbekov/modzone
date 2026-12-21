@@ -1,0 +1,46 @@
+.catalog-content > .catalog-directions {
+  flex: 1 0 auto; display: grid; grid-auto-rows: minmax(100px, 1fr); gap: 10px;
+}
+.catalog-direction-banner {
+  position: relative; display: flex; align-items: flex-end;
+  padding: var(--space-3); background: var(--color-image); border: 1px dashed var(--color-line);
+  text-align: start;
+}
+.catalog-direction-banner strong {
+  position: relative; padding: 4px 8px; background: var(--color-surface); font-size: 1rem;
+}
+.catalog-direction-image {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--color-muted); font-size: var(--text-small);
+}
+.catalog-content { gap: var(--space-3); }
+.catalog-toolbar { display: grid; gap: var(--space-2); }
+.catalog-search {
+  display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center;
+  border: 1px solid var(--color-line); min-height: 44px;
+}
+.catalog-search:focus-within { border-color: var(--color-text); }
+.catalog-search input { min-width: 0; width: 100%; padding: 8px 12px; border: 0; background: transparent; }
+.catalog-search button {
+  display: grid; min-height: 42px; place-items: center; padding: 0; border: 0; background: transparent;
+}
+.catalog-search-icon {
+  position: relative; width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%;
+}
+.catalog-search-icon::after {
+  content: ''; position: absolute; width: 6px; height: 1.5px; background: currentColor;
+  inset: 9px auto auto 9px; transform: rotate(45deg); transform-origin: left center;
+}
+.catalog-controls { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: var(--space-1); }
+.catalog-controls-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.catalog-controls .chip { min-width: 0; padding: 4px; }
+.catalog-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.catalog-category-card {
+  display: grid; align-content: start; gap: var(--space-1); min-width: 0;
+  padding: 0; background: transparent; border: 0; text-align: start; font-size: var(--text-small);
+}
+.catalog-category-photo { width: 100%; aspect-ratio: 1.12; }
+.catalog-category-card strong { padding: 0 2px; }
+.catalog-results-heading { display: grid; gap: var(--space-1); }
+.catalog-results-heading h2 { font-size: 1rem; }
+

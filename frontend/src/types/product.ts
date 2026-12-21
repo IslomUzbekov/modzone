@@ -28,6 +28,7 @@ export interface Product {
     price: string | null
     image: string | null
     category: number
+    audience?: 'women' | 'men' | 'children' | ''
     stock: number
     created_at: string
     currency: string

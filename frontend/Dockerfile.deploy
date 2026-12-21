@@ -5,7 +5,9 @@ RUN npm ci
 COPY public/ ./public/
 COPY src/ ./src/
 COPY tsconfig.json ./
-ENV REACT_APP_API_URL=/api/ CI=true
+COPY scripts/build.js ./scripts/build.js
+ARG MODZONE_LOCAL_LAB_ART=0
+ENV REACT_APP_API_URL=/api/ REACT_APP_LOCAL_LAB_ART=$MODZONE_LOCAL_LAB_ART CI=true
 RUN npm run build
 
 FROM caddy:2.10.2-alpine

@@ -1,0 +1,28 @@
+.demo-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+.demo-photo[data-loaded] { opacity: 1; }
+
+[data-bloom-card] .placeholder .demo-photo { border-radius: inherit; }
+[data-bloom-card]:has(.demo-photo[data-loaded]) .home-favorite svg {
+  filter: drop-shadow(0 0 1px var(--ds-background)) drop-shadow(0 0 2px var(--ds-background));
+}
+[data-design='bloom'] .product-photo:has(> .demo-photo) { position: relative; isolation: isolate; }
+
+[data-design='bloom'] .commerce-variant-thumbnail {
+  position: relative;
+  overflow: hidden;
+}
+[data-design='bloom'] .commerce-variant-thumbnail .demo-photo { border-radius: inherit; }
+[data-design='bloom'] .commerce-thumbnails .commerce-variant-thumbnail {
+  flex: 0 0 42px;
+  border: 0;
+  border-radius: var(--bloom-control-radius);
+  background: var(--ds-surface);
+}

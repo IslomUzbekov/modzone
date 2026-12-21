@@ -1,0 +1,97 @@
+/* Shared Bloom storefront structure with alternate material, type and state tokens.
+   The Bloom route has no data-store-theme attribute. */
+.phone[data-store-theme] {
+  --bloom-control-radius: var(--theme-control-radius);
+  --bloom-dock-radius: var(--theme-dock-radius);
+  --bloom-dock-active: var(--theme-active, var(--ds-action));
+  --bloom-dock-on-active: var(--theme-on-active, var(--ds-on-action));
+  --bloom-dock-surface: var(--ds-background);
+  --ds-sale-surface: color-mix(in srgb, var(--ds-sale-price) 12%, var(--ds-background));
+  --ds-sale-action: var(--ds-sale-price);
+  --ds-overlay: rgb(12 12 13 / 52%);
+  --ds-outline: color-mix(in srgb, var(--ds-text) 18%, var(--ds-background));
+  --theme-outline-strength: 61%;
+  --theme-control-outline: color-mix(in srgb, var(--ds-text) var(--theme-outline-strength), var(--ds-background));
+  --ds-focus: var(--ds-action);
+  --ds-selected: color-mix(in srgb, var(--ds-brand-accent) var(--theme-tint), var(--ds-background));
+}
+.phone[data-store-theme][data-theme='dark'] {
+  --ds-overlay: rgb(0 0 0 / 63%);
+  --theme-outline-strength: 47%;
+}
+.phone[data-store-theme] :is(.button.secondary, .field :is(input, textarea, select)):not(:focus-within, [aria-invalid='true'], :disabled) {
+  border-color: var(--theme-control-outline);
+}
+.phone[data-store-theme][data-theme='dark'] { --bloom-field-outline: var(--theme-control-outline); }
+
+.phone[data-store-theme='essential'] {
+  --theme-control-radius: 7px;
+  --theme-dock-radius: 9px;
+  --theme-tint: 16%;
+  --theme-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-text) 15%, transparent);
+  --ds-sale-price: #8a2948;
+}
+.phone[data-store-theme='essential'][data-theme='dark'] { --ds-sale-price: #ffadcb; }
+
+.phone[data-store-theme='maison'] {
+  --theme-control-radius: 8px;
+  --theme-dock-radius: 13px;
+  --theme-tint: 23%;
+  --theme-card-shadow: 0 2px 9px rgb(55 28 28 / 13%);
+  --ds-sale-price: #8c2e48;
+}
+.phone[data-store-theme='maison'][data-theme='dark'] { --ds-sale-price: #ffafc3; }
+
+.phone[data-store-theme='urban'] {
+  --theme-control-radius: 4px;
+  --theme-dock-radius: 6px;
+  --theme-tint: 57%;
+  --theme-active: #cbf34b;
+  --theme-on-active: #191919;
+  --theme-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-text) 22%, transparent);
+  --ds-sale-price: #962a37;
+}
+.phone[data-store-theme='urban'][data-theme='dark'] { --theme-tint: 17%; --ds-sale-price: #ffa5af; }
+
+.phone[data-store-theme='natural'] {
+  --theme-control-radius: 15px;
+  --theme-dock-radius: var(--ds-radius-pill);
+  --theme-tint: 23%;
+  --theme-card-shadow: 0 3px 10px rgb(26 45 25 / 12%);
+  --ds-sale-price: #8a402f;
+}
+.phone[data-store-theme='natural'][data-theme='dark'] { --ds-sale-price: #fac0a8; }
+
+.phone[data-store-theme] [data-bloom-card] {
+  --ds-background: inherit;
+  --ds-surface: inherit;
+  --ds-text: inherit;
+  --ds-muted: inherit;
+  --ds-action: inherit;
+  --ds-on-action: inherit;
+  --ds-selected: inherit;
+  --ds-outline: inherit;
+  --ds-focus: inherit;
+  --ds-sale-price: inherit;
+  --ds-font-body: inherit;
+  --ds-radius: inherit;
+  box-shadow: var(--theme-card-shadow);
+}
+
+.phone[data-store-theme] :is(.home-section-title h2, .home-info h2, .product-title h1) {
+  font-family: var(--ds-font-display);
+}
+.phone[data-store-theme='maison'] :is(.home-section-title h2, .home-info h2, .product-title h1) {
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.phone[data-store-theme='urban'] :is(.button.primary, .tabs button[aria-current], .product-purchase-bar .primary):not(:disabled) {
+  background-color: var(--theme-active);
+  color: var(--theme-on-active);
+}
+
+.phone[data-store-theme] .top-app-bar { box-shadow: none; border-bottom: 1px solid color-mix(in srgb, var(--ds-text) 14%, var(--ds-background)); }
+
+.phone[data-store-theme='essential'] :is(.promo-banner, .ui-dialog) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-text) 12%, transparent); }
+.phone[data-store-theme='natural'] .promo-banner { --promo-radius: var(--ds-radius); }
+.phone[data-store-theme][data-shape-preset] .promo-banner { --promo-radius: inherit; }

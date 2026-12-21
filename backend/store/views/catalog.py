@@ -56,12 +56,12 @@ def public_facet_values(field):
     ).values_list(field, flat=True).order_by(field).distinct()
 
 
-def category_tree_ids(category_id):
+def category_tree_ids(category_ids):
     children = defaultdict(list)
     for parent_id, child_id in Category.objects.filter(parent__isnull=False).values_list("parent_id", "pk"):
         children[parent_id].append(child_id)
-    seen = {category_id}
-    pending = [category_id]
+    seen = set(category_ids)
+    pending = list(seen)
     while pending:
         for child_id in children[pending.pop()]:
             if child_id not in seen:
@@ -76,9 +76,14 @@ class CatalogPagination(PageNumberPagination):
 
 class CatalogFilters(serializers.Serializer):
     category = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+    categories = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=2**63 - 1), max_length=40, required=False,
+    )
     collection = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
     color = serializers.CharField(max_length=160, required=False)
     size = serializers.CharField(max_length=50, required=False)
+    colors = serializers.ListField(child=serializers.CharField(max_length=160), max_length=40, required=False)
+    sizes = serializers.ListField(child=serializers.CharField(max_length=50), max_length=40, required=False)
     min_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
     max_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0), required=False)
     availability = serializers.ChoiceField(choices=("in_stock", "out_of_stock"), required=False)
@@ -117,23 +122,33 @@ class ProductViewSet(ReadOnlyModelViewSet):
         if self.action != "list":
             return product_cards(queryset.select_related("size_chart"), variants)
 
-        params = CatalogFilters(data=self.request.query_params.dict())
+        query = self.request.query_params.dict()
+        for field in ("categories", "colors", "sizes"):
+            if field in self.request.query_params:
+                query[field] = self.request.query_params.getlist(field)
+        params = CatalogFilters(data=query)
         params.is_valid(raise_exception=True)
         filters = params.validated_data
         queryset = audience_scope(queryset, filters.get("audience"))
-        if "category" in filters:
-            queryset = queryset.filter(category_id__in=category_tree_ids(filters["category"]))
+        categories = filters.get("categories", [filters["category"]] if "category" in filters else [])
+        if categories:
+            queryset = queryset.filter(category_id__in=category_tree_ids(categories))
         if "collection" in filters:
             queryset = queryset.filter(
                 storefront_collections__pk=filters["collection"],
                 storefront_collections__is_published=True,
             )
-        if "color" in filters:
-            key = normalize_color(filters["color"])
-            values = [value for value in public_facet_values("color") if normalize_color(value) == key]
+        colors = filters.get("colors", [filters["color"]] if "color" in filters else [])
+        sizes = filters.get("sizes", [filters["size"]] if "size" in filters else [])
+        if colors:
+            keys = {normalize_color(color) for color in colors}
+            values = [value for value in public_facet_values("color") if normalize_color(value) in keys]
             variants = variants.filter(color__in=values)
-        if "size" in filters:
-            variants = variants.filter(size__iexact=filters["size"])
+        if sizes:
+            selected = Q()
+            for size in sizes:
+                selected |= Q(size__iexact=size)
+            variants = variants.filter(selected)
         if "min_price" in filters:
             variants = variants.filter(price__gte=filters["min_price"])
         if "max_price" in filters:
@@ -145,7 +160,7 @@ class ProductViewSet(ReadOnlyModelViewSet):
         if filters.get("availability") == "out_of_stock":
             queryset = queryset.filter(~Exists(variants.filter(product_id=OuterRef("pk"), stock_qty__gt=0)))
             variants = variants.filter(stock_qty=0)
-        if filters.keys() & {"color", "size", "min_price", "max_price", "availability"} or filters.get("deals"):
+        if filters.keys() & {"color", "colors", "size", "sizes", "min_price", "max_price", "availability"} or filters.get("deals"):
             queryset = queryset.filter(Exists(variants.filter(product_id=OuterRef("pk"))))
 
         queryset = product_cards(queryset, variants)

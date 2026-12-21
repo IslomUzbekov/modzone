@@ -1,0 +1,141 @@
+/* Stage 10A. Assign palette inputs to shared color roles on the storefront root. */
+.phone[data-design='bloom'][data-palette] {
+  --ds-screen-background: var(--palette-page);
+  --ds-background: var(--palette-surface);
+  --ds-elevated: var(--palette-surface);
+  --ds-card: var(--palette-surface);
+  --ds-surface: color-mix(in srgb, var(--palette-soft) 40%, var(--palette-surface));
+  --ds-field-surface: var(--palette-surface);
+  --ds-text: var(--palette-text);
+  --ds-muted: var(--palette-muted);
+  --ds-brand-primary: var(--palette-primary);
+  --ds-brand-accent: var(--palette-accent);
+  --ds-action: var(--palette-link);
+  --ds-on-action: var(--palette-surface);
+  --ds-primary: var(--palette-primary);
+  --ds-on-primary: var(--palette-on-primary);
+  --ds-secondary: var(--ds-surface);
+  --ds-outline: color-mix(in srgb, var(--palette-text) 18%, var(--palette-surface));
+  --ds-control-outline: color-mix(in srgb, var(--palette-text) 62%, var(--palette-surface));
+  --ds-focus: var(--palette-link);
+  --ds-selected: var(--palette-soft);
+  --ds-pressed: color-mix(in srgb, var(--ds-primary) 92%, var(--palette-press-tint, var(--palette-text)));
+  --ds-disabled-surface: var(--ds-surface);
+  --ds-disabled-text: var(--ds-muted);
+  --ds-category-violet: var(--ds-brand-accent);
+  --ds-category-blue: var(--ds-brand-accent);
+  --ds-category-peach: var(--ds-brand-accent);
+  --ds-category-mint: var(--ds-brand-accent);
+  --ds-category-rose: var(--ds-brand-accent);
+
+  --ds-sale-price: #9C274C;
+  --ds-sale-surface: color-mix(in srgb, var(--ds-sale-price) 11%, var(--ds-background));
+  --ds-sale-action: var(--ds-sale-price);
+  --ds-sale-on-action: #FFFFFF;
+  --ds-success: #206743;
+  --ds-warning: #795115;
+  --ds-error: #A32932;
+  --ds-overlay: rgb(18 15 23 / 48%);
+  --ds-shadow: 0 4px 18px color-mix(in srgb, var(--ds-text) 11%, transparent);
+  --bloom-field-outline: var(--ds-control-outline);
+  --theme-control-outline: var(--ds-control-outline);
+  --theme-active: var(--ds-primary);
+  --theme-on-active: var(--ds-on-primary);
+  --bloom-dock-active: var(--ds-primary);
+  --bloom-dock-on-active: var(--ds-on-primary);
+  --bloom-dock-surface: var(--ds-elevated);
+  --bloom-floating-surface: var(--ds-elevated);
+}
+
+.phone[data-palette][data-theme='dark'] {
+  --ds-elevated: color-mix(in srgb, var(--palette-surface) 96%, var(--palette-text));
+  --palette-press-tint: var(--palette-page);
+  --ds-card: color-mix(in srgb, var(--palette-surface) 94%, var(--palette-text));
+  --ds-on-action: var(--palette-page);
+  --ds-control-outline: color-mix(in srgb, var(--palette-text) 57%, var(--palette-surface));
+  --ds-sale-price: #FFB2C6;
+  --ds-sale-on-action: #35141D;
+  --ds-success: #A4E6BB;
+  --ds-warning: #F2CF88;
+  --ds-error: #FFB4B8;
+  --ds-overlay: rgb(9 8 13 / 62%);
+  --ds-shadow: 0 4px 18px rgb(9 8 13 / 29%);
+}
+
+/* The original components set local default colors. Keep their geometry and inherit the active palette. */
+.phone[data-palette] :is(.top-app-bar, [data-bloom-card]) {
+  --ds-background: inherit;
+  --ds-surface: inherit;
+  --ds-text: inherit;
+  --ds-muted: inherit;
+  --ds-brand-primary: inherit;
+  --ds-brand-accent: inherit;
+  --ds-action: inherit;
+  --ds-on-action: inherit;
+  --ds-outline: inherit;
+  --ds-focus: inherit;
+  --ds-selected: inherit;
+  --ds-sale-price: inherit;
+  --ds-sale-surface: inherit;
+  --ds-sale-action: inherit;
+  --ds-sale-on-action: inherit;
+}
+.phone[data-palette] [data-bloom-card] .product-card-info { background: var(--ds-card); }
+.phone[data-palette] .home-photo-status.home-photo-discount { color: var(--ds-sale-on-action); }
+
+.phone[data-palette] :is(.button.primary, .product-purchase-bar .primary):not(:disabled) {
+  background-color: var(--ds-primary);
+  color: var(--ds-on-primary);
+}
+.phone[data-palette] :is(.button.primary, .tabs button[aria-current]):active:not(:disabled) {
+  background-color: var(--ds-pressed);
+  color: var(--ds-on-primary);
+}
+.phone[data-palette] .button.secondary:not(:disabled) {
+  background-color: var(--ds-secondary);
+}
+
+.phone[data-palette] :is(.button.secondary, .field :is(input, textarea, select)):not(:focus-within, :disabled, [aria-invalid='true']) {
+  border-color: var(--ds-control-outline);
+}
+.phone[data-palette] .settings-option input:not(:checked) + .settings-theme-card {
+  border-color: var(--ds-control-outline);
+}
+.phone[data-palette] .settings-theme-preview {
+  --ds-background: var(--palette-surface);
+  --ds-selected: var(--palette-soft);
+  --ds-action: var(--palette-primary);
+  --ds-outline: color-mix(in srgb, var(--palette-text) 18%, var(--palette-surface));
+}
+.phone[data-palette][data-store-theme='maison'] {
+  --theme-card-shadow: 0 2px 9px color-mix(in srgb, var(--ds-text) 13%, transparent);
+}
+.phone[data-palette][data-store-theme='natural'] {
+  --theme-card-shadow: 0 3px 10px color-mix(in srgb, var(--ds-text) 12%, transparent);
+}
+
+.phone[data-palette] .commerce-content :is(.field-error, .error-box) { color: var(--ds-error); }
+.phone[data-palette] .commerce-content .error-box {
+  border-color: var(--ds-error);
+  background-color: color-mix(in srgb, var(--ds-error) 7%, var(--ds-background));
+}
+.phone[data-palette] .field [aria-invalid='true'] { border-color: var(--ds-error); }
+.phone[data-palette] .commerce-success {
+  background: color-mix(in srgb, var(--ds-success) 12%, var(--ds-background));
+  color: var(--ds-success);
+}
+.phone[data-palette] [data-payment-status='paid'] dd { color: var(--ds-success); }
+.phone[data-palette] [data-payment-status='pending'] dd { color: var(--ds-warning); }
+.phone[data-palette] .home-review-stars { color: var(--ds-warning); }
+.phone[data-palette] :is(.commerce-content, .commerce-cta) .button:disabled {
+  background: var(--ds-disabled-surface);
+  color: var(--ds-disabled-text);
+}
+
+.phone[data-palette='acid'][data-theme='light'] :is(.button.primary, .tabs button[aria-current], .product-purchase-bar .primary):not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--ds-control-outline);
+}
+
+/* Promo copy has a translucent field of varying luminance over product photography. */
+.phone[data-palette] .promo-banner[data-promo-image] :is(p, .promo-banner-action) { color: var(--ds-text); }
+

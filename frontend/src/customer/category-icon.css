@@ -1,0 +1,81 @@
+/* Category illustrations share these tokens across storefront themes. */
+:root {
+  --ds-category-diameter: 52px;
+  --ds-category-violet: #b8a9e0;
+  --ds-category-blue: #a2c4dd;
+  --ds-category-peach: #e2b697;
+  --ds-category-mint: #9cc9b9;
+  --ds-category-rose: #dfa8c1;
+  --ds-category-surface-strength: 36%;
+  --ds-category-outline-strength: 72%;
+}
+
+[data-store-theme='essential'] {
+  --ds-category-violet: #ada9bf;
+  --ds-category-blue: #9ab8c8;
+  --ds-category-peach: #d2b498;
+  --ds-category-mint: #9cbbae;
+  --ds-category-rose: #c4a4af;
+}
+
+[data-store-theme='maison'] {
+  --ds-category-violet: #bc9cae;
+  --ds-category-blue: #a2b0bd;
+  --ds-category-peach: #d1a677;
+  --ds-category-mint: #a5b699;
+  --ds-category-rose: #cd9ea7;
+}
+
+[data-design='bloom']:not([data-store-theme]) {
+  --ds-category-violet: var(--ds-brand-accent);
+}
+
+[data-store-theme='urban'] {
+  --ds-category-violet: #b4a5ea;
+  --ds-category-blue: #95bddc;
+  --ds-category-peach: #e4b091;
+  --ds-category-mint: #b3c77b;
+  --ds-category-rose: #dc9ab1;
+}
+
+[data-store-theme='natural'] {
+  --ds-category-violet: #bbadc5;
+  --ds-category-blue: #9db7b7;
+  --ds-category-peach: #cea789;
+  --ds-category-mint: #9eb69a;
+  --ds-category-rose: #cda39e;
+}
+
+[data-theme='dark'] {
+  --ds-category-surface-strength: 24%;
+  --ds-category-outline-strength: 65%;
+}
+
+.category-icon[data-category-tone='violet'] { --category-tone: var(--ds-category-violet); }
+.category-icon[data-category-tone='blue'] { --category-tone: var(--ds-category-blue); }
+.category-icon[data-category-tone='peach'] { --category-tone: var(--ds-category-peach); }
+.category-icon[data-category-tone='mint'] { --category-tone: var(--ds-category-mint); }
+.category-icon[data-category-tone='rose'] { --category-tone: var(--ds-category-rose); }
+
+.category-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--ds-category-diameter);
+  block-size: var(--ds-category-diameter);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--category-tone) var(--ds-category-surface-strength), var(--ds-background));
+  color: color-mix(in srgb, var(--ds-text) var(--ds-category-outline-strength), var(--category-tone));
+}
+
+.category-icon-outline { display: grid; }
+
+.category-icon-art {
+  inline-size: var(--category-art-size);
+  block-size: var(--category-art-size);
+  background: currentColor;
+  mask-mode: alpha;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}

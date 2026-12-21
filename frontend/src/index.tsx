@@ -1,9 +1,8 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter as Router } from 'react-router-dom'
-import App from './App'
-import './index.css'
-import ScrollToTop from './components/ScrollToTop'
+import Customer from './customer/Customer'
+import { AuthProvider } from './contexts/AuthContext'
+import { FavoritesProvider } from './contexts/FavoritesContext'
 import { CartProvider } from './contexts/CartContext'
 import { LanguageProvider } from './contexts/LanguageContext'
 
@@ -37,14 +36,11 @@ async function startStorefront() {
     }
     root.render(
         <React.StrictMode>
-            <Router>
-                <ScrollToTop />
-                <CartProvider storeId={storeId} persist={persistCart}>
-                    <LanguageProvider>
-                        <App />
-                    </LanguageProvider>
-                </CartProvider>
-            </Router>
+            <CartProvider storeId={storeId} persist={persistCart}>
+                <LanguageProvider>
+                    <AuthProvider><FavoritesProvider><Customer /></FavoritesProvider></AuthProvider>
+                </LanguageProvider>
+            </CartProvider>
         </React.StrictMode>
     )
 }

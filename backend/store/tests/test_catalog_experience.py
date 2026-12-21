@@ -42,6 +42,26 @@ class CatalogExperienceTests(TestCase):
             self.assertEqual(response.json()["collections"], [{"id": collection.pk, "title": name}])
             self.assertEqual(len(response.json()["categories"]), 3)
 
+    def test_multiple_categories_include_descendants_without_duplicate_products(self):
+        response = self.client.get("/api/products/", {"categories": [self.parent.pk, self.women.pk, self.men.pk]})
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual([item["id"] for item in response.json()["results"]], [self.first.pk, self.second.pk, self.shared.pk])
+
+    def test_multiple_colors_and_sizes_match_the_same_active_variant(self):
+        ProductVariant.objects.create(product=self.first, sku="RED-M", color="Red", size="M", price=80)
+        ProductVariant.objects.create(product=self.first, sku="BLUE-S", color="Blue", size="S", price=80)
+        ProductVariant.objects.create(product=self.second, sku="BLUE-M", color="Blue", size="M", price=90)
+        ProductVariant.objects.create(product=self.second, sku="RED-L", color="Red", size="L", price=90)
+        ProductVariant.objects.create(
+            product=self.first, sku="GREEN-L", color="Green", size="L", price=80, is_active=False,
+        )
+
+        response = self.client.get("/api/products/?colors=BLUE&colors=green&sizes=m&sizes=l")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.json()["results"]], [self.second.pk])
+        self.assertEqual(response.json()["results"][0]["audience"], "men")
+
     def test_highest_real_discount_sorts_before_pagination(self):
         response = self.client.get("/api/products/?ordering=-discount")
         self.assertEqual(response.status_code, 200)

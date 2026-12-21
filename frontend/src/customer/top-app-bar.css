@@ -1,0 +1,83 @@
+.top-app-bar {
+  --top-app-bar-touch: var(--ds-control-height);
+  --top-app-bar-side: 0px;
+  --top-app-bar-padding: var(--ds-gutter);
+  --top-app-bar-shadow: color-mix(in srgb, var(--ds-text) 17%, transparent);
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: var(--top-app-bar-side) minmax(0, 1fr) var(--top-app-bar-side);
+  align-items: center;
+  width: 100%;
+  height: calc(var(--ds-header-height) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) var(--top-app-bar-padding) 0;
+  background: var(--ds-background);
+  box-shadow: 0 3px 9px -4px var(--top-app-bar-shadow);
+  color: var(--ds-text);
+  font-family: var(--ds-font-body);
+}
+.phone[data-design='bloom'] > .top-app-bar {
+  background: var(--ds-screen-background);
+  box-shadow: none;
+}
+.top-app-bar[data-theme='dark'] { --top-app-bar-shadow: rgb(0 0 0 / 42%); }
+.top-app-bar[data-action-slots='1'] { --top-app-bar-side: var(--top-app-bar-touch); }
+.top-app-bar[data-action-slots='2'] { --top-app-bar-side: calc(2 * var(--top-app-bar-touch)); }
+.top-app-bar[data-action-slots='3'] { --top-app-bar-side: calc(3 * var(--top-app-bar-touch)); }
+.top-app-bar[data-brand] {
+  grid-template-columns: var(--top-app-bar-touch) minmax(0, 1fr) var(--top-app-bar-side);
+}
+.top-app-bar[data-brand] .top-app-bar-title {
+  justify-content: flex-start;
+  text-align: start;
+}
+.top-app-bar-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-xs);
+  min-width: 0;
+  margin-inline: var(--ds-space-xs);
+  font: var(--ds-type-page-title) var(--ds-font-body);
+  text-align: center;
+}
+.top-app-bar-title-text {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.top-app-bar-brand {
+  display: grid;
+  place-items: center;
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: calc(var(--ds-radius) / 2);
+  background: var(--ds-action);
+  color: var(--ds-on-action);
+  font-size: var(--ds-text-caption);
+  font-weight: 800;
+}
+.top-app-bar-leading,
+.top-app-bar-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.top-app-bar-actions { justify-content: flex-end; }
+.top-app-bar .icon-button {
+  display: grid;
+  flex: 0 0 var(--top-app-bar-touch);
+  place-items: center;
+  width: var(--top-app-bar-touch);
+  min-height: var(--top-app-bar-touch);
+  padding: 0;
+  background: transparent;
+  color: var(--ds-top-bar-action-color, var(--ds-action));
+}
+.phone[data-design] .top-app-bar .icon-button:is(:hover, [data-active]) { background: transparent; }
+.top-app-bar .icon-button .bloom-icon { width: 20px; height: 20px; }
+.top-app-bar .icon-button[data-active] .bloom-icon { stroke-width: 2.3; }
+.top-app-bar .icon-button:focus-visible { outline-offset: -1px; }
