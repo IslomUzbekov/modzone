@@ -1,0 +1,42 @@
+services:
+  backend:
+    environment:
+      MODZONE_SELLER_ORIGIN: ${MODZONE_SELLER_ORIGIN:?Set the exact HTTPS Seller origin}
+  seller-notify:
+    profiles: ["seller-notify"]
+    image: ${MODZONE_BACKEND_IMAGE:-modzone-backend:staging}
+    env_file: ["${MODZONE_APP_ENV:?Set the application env path}"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      MODZONE_LOAD_DOTENV: "0"
+      MODZONE_SELLER_ORIGIN: ${MODZONE_SELLER_ORIGIN:?Set the exact HTTPS Seller origin}
+      MODZONE_MEDIA_ROOT: /data/media
+      MODZONE_STATIC_ROOT: /data/static
+      DB_HOST: db
+      DB_PORT: "5432"
+    networks: [store_db, store_http]
+    init: true
+    command: ["python", "manage.py", "run_seller_notification_worker"]
+    depends_on:
+      backend:
+        condition: service_healthy
+  seller:
+    image: ${MODZONE_SELLER_IMAGE:-modzone-seller:local}
+    build:
+      context: ./seller
+      dockerfile: Dockerfile
+    environment:
+      SITE_HOST: ${MODZONE_SELLER_HOST:?Set the Seller hostname}
+    ports:
+      - "${MODZONE_SELLER_BIND_IP:-127.0.0.1}:${MODZONE_SELLER_PORT:?Set the independent Seller HTTPS port}:8443"
+    networks: [store_http]
+    volumes:
+      - ./deploy/Caddyfile.seller:/etc/caddy/Caddyfile:ro
+      - ${MODZONE_SELLER_TLS_CONFIG:-./deploy/tls.staging.caddy}:/etc/caddy/store-tls:ro
+      - public_media:/srv/media:ro
+      - seller_tls:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  seller_tls:

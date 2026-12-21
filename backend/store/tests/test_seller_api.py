@@ -65,6 +65,18 @@ class SellerAPIContractTests(TestCase):
             PREFIX + endpoint, data, format="json", HTTP_IDEMPOTENCY_KEY=str(key or uuid4()), **csrf,
         )
 
+    def test_operational_filters_and_detail_capabilities(self):
+        self.sign_in()
+        self.assertEqual(self.client.get(PREFIX + "orders/", {"search": self.order.number}).data["count"], 1)
+        self.assertEqual(self.client.get(PREFIX + "orders/", {"search": "Synthetic Test"}).data["count"], 0)
+        self.assertEqual(self.client.get(PREFIX + "orders/?active=true").data["count"], 1)
+        self.assertEqual(self.client.get(PREFIX + "variants/?max_stock=5").data["count"], 0)
+        owner = self.client.get(PREFIX + f"orders/{self.order.pk}/").data["operations"]
+        self.assertNotIn("verify_payment", owner["transition"])
+        self.sign_in(self.finance)
+        finance = self.client.get(PREFIX + f"orders/{self.order.pk}/").data["operations"]
+        self.assertEqual(finance["transition"], ["verify_payment"])
+
     def test_customer_and_admin_sessions_do_not_authorize_seller(self):
         self.client.force_login(self.customer)
         self.assertEqual(self.client.get(PREFIX + "categories/").status_code, 401)

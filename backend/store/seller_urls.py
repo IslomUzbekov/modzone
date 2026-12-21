@@ -1,9 +1,14 @@
 from django.urls import path
 
-from .views import seller_auth, seller_catalog, seller_orders
+from .views import seller_auth, seller_catalog, seller_orders, seller_telegram
 
 urlpatterns = [
     path("session/", seller_auth.session),
+    path("identity/", seller_auth.identity),
+    path("telegram/login/", seller_telegram.login),
+    path("telegram/link/", seller_telegram.link),
+    path("telegram/summary/", seller_telegram.summary),
+    path("staff/<int:pk>/telegram-invitation/", seller_telegram.invite),
     path("login/", seller_auth.login),
     path("logout/", seller_auth.logout),
     path("sessions/revoke/", seller_auth.logout, {"all_sessions": True}),

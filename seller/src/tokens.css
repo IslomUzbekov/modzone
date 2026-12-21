@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light;
+  --page: #f6f7fb;
+  --surface: #fff;
+  --line: #dce0ec;
+  --text: #1b2033;
+  --muted: #505a70;
+  --accent: #3f4bc2;
+  --accent-soft: #eaecfc;
+  --on-accent: #fff;
+  --danger: #a42139;
+}
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --page: #161924;
+  --surface: #202435;
+  --line: #3a4056;
+  --text: #f1f2fa;
+  --muted: #b6bed3;
+  --accent: #bdc3ff;
+  --accent-soft: #2c3152;
+  --on-accent: #1c2554;
+  --danger: #ff9aab;
+}

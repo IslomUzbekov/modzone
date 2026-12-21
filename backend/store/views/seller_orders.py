@@ -1,4 +1,5 @@
 from decimal import Decimal
+import re
 
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import User
@@ -13,7 +14,9 @@ from store.services.checkout import OrderError
 from store.services.customer_data import can_view_customer_contacts
 from store.services.financial_cases import manage_case
 from store.services.financial_reporting import financial_report
-from store.services.order_lifecycle import TRANSITIONS, can_confirm_payment, manage_order
+from store.services.order_lifecycle import (
+    TRANSITIONS, can_confirm_payment, manage_order, requires_refund_before_cancellation,
+)
 from store.services.refunds import PERMISSIONS, has_refund_permission, manage_refund
 from store.services.store_roles import (
     DELEGATED_ROLES, group_name, has_staff_permission, roles_of, set_staff_roles,
@@ -64,6 +67,32 @@ def order_details(actor, order):
         data["contact"] = {"phone": f"•••{order.phone[-2:]}" if order.phone else None}
     else:
         data["contact"] = None
+    actions = set()
+    if has_staff_permission(actor, "store.change_order"):
+        actions = set(TRANSITIONS.get(order.status, ()))
+        if requires_refund_before_cancellation(order):
+            actions.discard(Order.Status.CANCELLED)
+        if order.fulfillment == Order.Fulfillment.DELIVERY:
+            if order.delivery_fee is None:
+                actions.add("confirm_fee")
+            actions.update(("mark_attempted", "record_expense"))
+            if order.status in {Order.Status.FAILED, Order.Status.REFUSED} and not order.stock_restored:
+                actions.add("restock_return")
+    if can_confirm_payment(actor) and order.payment_status == Order.PaymentStatus.UNPAID:
+        actions.add("verify_payment")
+    refunds = [
+        operation for operation, permission in PERMISSIONS.items()
+        if has_refund_permission(actor, permission) and (
+            (operation == "request" and order.payment_status == Order.PaymentStatus.VERIFIED)
+            or (operation != "request" and order.payment_status == Order.PaymentStatus.REFUND_PENDING)
+        )
+    ]
+    data["operations"] = {
+        "transition": sorted(actions),
+        "refund": refunds,
+        "reconciliation": ["open", "record_late_transfer", "resolve"]
+        if has_refund_permission(actor, "reconcile_refund") else [],
+    }
     return data
 
 
@@ -78,6 +107,13 @@ class Orders(SellerView):
         if state is not None:
             valid = serializers.ChoiceField(dict(Order.STATUS_CHOICES)).run_validation(state)
             queryset = queryset.filter(status=valid)
+        active = request.query_params.get("active")
+        if active is not None and serializers.BooleanField().run_validation(active):
+            queryset = queryset.filter(status__in=TRANSITIONS)
+        search = request.query_params.get("search", "").strip()
+        if search:
+            match = re.fullmatch(r"(?:MZ-)?([1-9][0-9]{0,17})", search, re.IGNORECASE)
+            queryset = queryset.filter(pk=int(match[1])) if match else queryset.none()
         return self.paginated(request, queryset, order_summary)
 
 

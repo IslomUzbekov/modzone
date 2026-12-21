@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from store.models import SellerLoginLimit, SellerSession
 from store.services.store_roles import group_name
+from store.services.store_identity import public_store_id
 
 SESSION_LIFETIME = timedelta(hours=8)
 THROTTLE_WINDOW = timedelta(minutes=15)
@@ -82,7 +83,11 @@ def take_login_attempt(request, username):
 
 
 def session_data(request, employee):
+    from .seller_telegram import gateway_enabled
+
     return {
+        "telegram_available": gateway_enabled(),
+        "telegram_sdk": gateway_enabled() and not getattr(settings, "SYNTHETIC_STORE", False),
         "employee": None if employee is None else {
             "id": employee.pk,
             "username": employee.get_username(),
@@ -105,6 +110,14 @@ def session(request):
     return private_response(session_data(request, employee))
 
 
+@api_view(["GET"])
+@authentication_classes([SellerAuthentication])
+@permission_classes([IsAuthenticated])
+@renderer_classes([JSONRenderer])
+def identity(request):
+    return private_response({"id": public_store_id(), "languages": ["ru", "uz"]})
+
+
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -124,6 +137,10 @@ def login(request):
     employee = authenticate(request._request, **credentials.validated_data)
     if not seller_enabled(employee):
         return private_response({"code": "invalid_credentials"}, 401)
+    return issue_seller_session(request, employee)
+
+
+def issue_seller_session(request, employee):
     token = token_urlsafe(32)
     now = timezone.now()
     with transaction.atomic():

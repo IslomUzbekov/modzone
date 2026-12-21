@@ -20,6 +20,7 @@ RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements-d
 COPY manage.py ./
 COPY config/ ./config/
 COPY store/ ./store/
+COPY seller_gateway/ ./seller_gateway/
 COPY locale/ ./locale/
 COPY templates/ ./templates/
 COPY --chmod=755 deploy-start.sh /app/start-store

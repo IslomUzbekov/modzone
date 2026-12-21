@@ -929,3 +929,21 @@ class SellerOperation(models.Model):
     digest = models.CharField(max_length=64)
     response = models.JSONField(null=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SellerTelegramLink(models.Model):
+    employee = models.OneToOneField(User, on_delete=models.CASCADE, related_name="seller_telegram_link")
+    telegram_id = models.PositiveBigIntegerField(unique=True)
+    linked_at = models.DateTimeField(auto_now=True)
+
+
+class SellerTelegramInvitation(models.Model):
+    employee = models.OneToOneField(User, on_delete=models.CASCADE, related_name="seller_telegram_invitation")
+    digest = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    redeemed_at = models.DateTimeField(null=True)
+
+
+class SellerOrderDispatch(models.Model):
+    event = models.OneToOneField(OrderEvent, on_delete=models.CASCADE)
+    sent_at = models.DateTimeField(null=True, db_index=True)

@@ -39,7 +39,9 @@ jobs:
       - run: python -m pip check
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
-      - run: python manage.py test --noinput
+      - run: python manage.py test store.tests --noinput
+      - run: python manage.py makemigrations --check --dry-run --settings=config.settings.gateway_test
+      - run: python manage.py test seller_gateway.gateway_checks --noinput --settings=config.settings.gateway_test
 
   frontend:
     runs-on: ubuntu-latest
@@ -61,6 +63,23 @@ jobs:
       - run: npm test -- --watchAll=false --runInBand
       - run: npm run build
 
+  seller:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: seller
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: seller/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   deployment-config:
     runs-on: ubuntu-latest
     steps:
@@ -75,4 +94,6 @@ jobs:
         run: |
           touch "$MODZONE_APP_ENV" "$MODZONE_POSTGRES_ENV"
           docker compose -f compose.store.yml config --quiet
+          MODZONE_SELLER_ORIGIN=https://localhost:18444 MODZONE_SELLER_HOST=localhost MODZONE_SELLER_PORT=18444 docker compose -f compose.store.yml -f compose.seller.yml config --quiet
+          MODZONE_GATEWAY_PROJECT=modzone-ci-gateway MODZONE_GATEWAY_APP_ENV="$MODZONE_APP_ENV" MODZONE_GATEWAY_POSTGRES_ENV="$MODZONE_POSTGRES_ENV" docker compose -f compose.gateway.yml config --quiet
           git diff --check HEAD

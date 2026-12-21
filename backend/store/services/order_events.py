@@ -1,6 +1,8 @@
 import logging
 
-from store.models import OrderEvent, OrderNotification, TelegramProfile
+from django.conf import settings
+
+from store.models import OrderEvent, OrderNotification, SellerOrderDispatch, TelegramProfile
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,8 @@ def record_event(order, kind, actor=None, previous="", amount=None, note="", pre
         order=order, actor=actor, kind=kind, previous_status=previous,
         status=order.status, amount=amount, note=note, **operation,
     )
+    if kind == "created" and settings.MODZONE_SELLER_GATEWAY:
+        SellerOrderDispatch.objects.create(event=event)
     if preference:
         recipient = TelegramProfile.objects.filter(user_id=order.user_id).first()
         if recipient and recipient.can_message and getattr(recipient, preference):

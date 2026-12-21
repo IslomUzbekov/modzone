@@ -182,6 +182,9 @@ def filter_catalog(request, queryset, resource):
         queryset = queryset.filter(Q(name__icontains=search) | Q(name_uz__icontains=search))
     if resource == "variants" and search:
         queryset = queryset.filter(sku__icontains=search)
+    if resource == "variants" and "max_stock" in query:
+        field = serializers.IntegerField(min_value=0, max_value=2**31 - 1)
+        queryset = queryset.filter(stock_qty__lte=field.run_validation(query["max_stock"]))
     if resource in (RELATED_PRODUCTS | {"reviews"}) and "product" in query:
         field = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
         queryset = queryset.filter(product_id=field.run_validation(query["product"]))

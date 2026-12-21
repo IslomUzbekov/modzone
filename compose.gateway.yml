@@ -1,0 +1,33 @@
+name: ${MODZONE_GATEWAY_PROJECT:?Set a dedicated gateway Compose project}
+services:
+  gateway-db:
+    image: postgres:17-alpine
+    env_file: ["${MODZONE_GATEWAY_POSTGRES_ENV:?Set the gateway PostgreSQL env path}"]
+    volumes: [gateway_db:/var/lib/postgresql/data]
+    networks: [gateway_private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  gateway:
+    image: ${MODZONE_GATEWAY_IMAGE:-modzone-gateway:local}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.deploy
+    env_file: ["${MODZONE_GATEWAY_APP_ENV:?Set the gateway application env path}"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.gateway
+      GATEWAY_DB_HOST: gateway-db
+      GATEWAY_DB_PORT: "5432"
+    command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]
+    ports:
+      - "127.0.0.1:${MODZONE_GATEWAY_PORT:-8091}:8000"
+    networks: [gateway_private]
+    depends_on:
+      gateway-db:
+        condition: service_healthy
+volumes:
+  gateway_db:
+networks:
+  gateway_private:

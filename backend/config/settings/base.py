@@ -47,7 +47,13 @@ INSTALLED_APPS = [
     'corsheaders',               # Для разрешения запросов от frontend (CORS)
 ]
 
+MODZONE_SELLER_ORIGIN = os.environ.get("MODZONE_SELLER_ORIGIN", "").strip().rstrip("/")
+MODZONE_SELLER_GATEWAY = os.environ.get("MODZONE_SELLER_GATEWAY", "").strip().rstrip("/")
+MODZONE_SELLER_GATEWAY_CREDENTIAL = os.environ.get("MODZONE_SELLER_GATEWAY_CREDENTIAL", "")
+MODZONE_SELLER_TELEGRAM_VERIFIED = os.environ.get("MODZONE_SELLER_TELEGRAM_VERIFIED") == "1"
+
 MIDDLEWARE = [
+    "store.middleware_seller.seller_origin",
     'corsheaders.middleware.CorsMiddleware',   # Обработка CORS
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
