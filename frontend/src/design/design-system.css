@@ -1,0 +1,224 @@
+/* Stage 07. Palette values stay stable across color modes. */
+:root {
+  --ds-font-fallback: 'Segoe UI', system-ui, sans-serif;
+  --ds-text-caption: .75rem;
+  --ds-text-product: .875rem;
+  --ds-text-price: 1rem;
+  --ds-text-section: 1.125rem;
+  --ds-text-hero: 1.625rem;
+  --ds-text-detail-title: 1.375rem;
+  --ds-text-subsection: 1rem;
+  --ds-text-link: .8125rem;
+  --ds-text-badge: .6875rem;
+  --ds-type-hero: 700 var(--ds-text-hero) / 2rem;
+  --ds-type-detail-title: 650 var(--ds-text-detail-title) / 1.75rem;
+  --ds-type-subsection: 600 var(--ds-text-subsection) / 1.375rem;
+  --ds-type-price: 700 var(--ds-text-price) / 1.375rem;
+  --ds-type-product: 500 var(--ds-text-product) / 1.25rem;
+  --ds-type-label: 500 var(--ds-text-product) / 1.25rem;
+  --ds-type-link: 500 var(--ds-text-link) / 1.125rem;
+  --ds-type-caption: 400 var(--ds-text-caption) / 1rem;
+  --ds-type-badge: 600 var(--ds-text-badge) / .9375rem;
+  --ds-type-gallery-badge: 600 var(--ds-text-caption) / 1rem;
+  --ds-tracking-heading: -.015em;
+  --ds-text-page: 1.5rem;
+  --ds-space-xs: 4px;
+  --ds-space-sm: 8px;
+  --ds-space-md: 12px;
+  --ds-space-lg: 16px;
+  --ds-space-xl: 24px;
+  --ds-space-2xl: 32px;
+  --ds-gutter: clamp(12px, 4vw, 16px);
+  --ds-grid-gap: 12px;
+  --ds-header-height: 56px;
+  --ds-control-height: 44px;
+  --ds-icon-size: 22px;
+  --ds-radius-pill: 999px;
+  --ds-border-width: 1px;
+  --ds-duration-fast: 150ms;
+  --ds-duration-enter: 240ms;
+  --ds-ease-out: cubic-bezier(.2, .7, .3, 1);
+  --ds-disabled-opacity: .55;
+}
+
+.store-shell[data-store-theme='essential'] {
+  --ds-brand-primary: #202020;
+  --ds-brand-accent: #687078;
+  --ds-surface: #E8EBEE;
+  --ds-background: #FFFFFF;
+  --ds-text: #252129;
+  --ds-muted: #645b6c;
+  --ds-action: var(--ds-brand-primary);
+  --ds-on-action: #fff;
+  --ds-outline: color-mix(in srgb, var(--ds-text) 16%, var(--ds-background));
+  --ds-focus: var(--ds-action);
+  --ds-selected: color-mix(in srgb, var(--ds-brand-accent) 28%, var(--ds-background));
+  --ds-shadow: 0 4px 18px rgb(18 10 28 / 10%);
+  --ds-font-body: 'Manrope', 'Onest', var(--ds-font-fallback);
+  --ds-font-display: 'Manrope', var(--ds-font-body);
+  --ds-radius: 10px;
+  --ds-icon-stroke: 1.5;
+  --ds-icon-style: outline;
+}
+.store-shell[data-store-theme='essential'][data-theme='dark'] {
+  --ds-background: #181a1c;
+  --ds-surface: #25292d;
+  --ds-text: #f2f4f5;
+  --ds-muted: #c3c9ce;
+  --ds-action: #aeb6be;
+  --ds-on-action: #111315;
+  --ds-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+}
+
+.store-shell[data-store-theme='maison'] {
+  --ds-brand-primary: #531F30;
+  --ds-brand-accent: #B49B72;
+  --ds-surface: #EDE2D4;
+  --ds-background: #FCF9F3;
+  --ds-text: #252129;
+  --ds-muted: #645b6c;
+  --ds-action: var(--ds-brand-primary);
+  --ds-on-action: #fff;
+  --ds-outline: color-mix(in srgb, var(--ds-text) 16%, var(--ds-background));
+  --ds-focus: var(--ds-action);
+  --ds-selected: color-mix(in srgb, var(--ds-brand-accent) 28%, var(--ds-background));
+  --ds-shadow: 0 4px 18px rgb(18 10 28 / 10%);
+  --ds-font-body: 'Manrope', 'Onest', var(--ds-font-fallback);
+  --ds-font-display: 'Playfair Display', var(--ds-font-body);
+  --ds-radius: 12px;
+  --ds-icon-stroke: 1.45;
+  --ds-icon-style: refined;
+}
+.store-shell[data-store-theme='maison'][data-theme='dark'] {
+  --ds-background: #26191c;
+  --ds-surface: #38282b;
+  --ds-text: #fbefe6;
+  --ds-muted: #dbc3b0;
+  --ds-action: #e8b8c4;
+  --ds-on-action: #34131e;
+  --ds-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+}
+
+.store-shell, [data-bloom-card] {
+  --ds-top-bar-action-size: 36px;
+  --ds-top-bar-action-radius: var(--ds-radius-pill);
+  --ds-top-bar-action-surface: var(--ds-surface);
+  --ds-brand-primary: #483060;
+  --ds-sale-price: #a12359;
+  --ds-brand-accent: #B9A4DD;
+  --ds-surface: #F0EBF7;
+  --ds-background: #FFFFFF;
+  --ds-text: #252129;
+  --ds-muted: #645b6c;
+  --ds-action: var(--ds-brand-primary);
+  --ds-on-action: #fff;
+  --ds-outline: color-mix(in srgb, var(--ds-text) 16%, var(--ds-background));
+  --ds-focus: var(--ds-action);
+  --ds-selected: color-mix(in srgb, var(--ds-brand-accent) 28%, var(--ds-background));
+  --ds-shadow: 0 4px 18px rgb(18 10 28 / 10%);
+  --ds-radius: 12px;
+  --ds-icon-stroke: 1.7;
+  --ds-icon-style: lineal-color;
+}
+.store-shell, [data-bloom-card] {
+  --ds-text-brand: 1.25rem;
+  --ds-text-page-title: 1.125rem;
+  --ds-text-body: .875rem;
+  --ds-text-secondary: .8125rem;
+  --ds-text-button: .875rem;
+  --ds-text-tab: .8125rem;
+  --ds-weight-brand: 700;
+  --ds-weight-section: 600;
+  --ds-weight-control: 600;
+  --ds-type-page-title: 650 var(--ds-text-page-title) / 1.5rem;
+  --ds-type-section: var(--ds-weight-section) var(--ds-text-section) / 1.5rem;
+  --ds-type-body: 400 var(--ds-text-body) / 1.3125rem;
+  --ds-type-button: var(--ds-weight-control) var(--ds-text-button) / 1.25rem;
+  --ds-type-secondary: 400 var(--ds-text-secondary) / 1.1875rem;
+  --ds-sale-surface: #faeaf1;
+  --ds-sale-action: #922353;
+  --ds-sale-on-action: #fff;
+  --ds-overlay: rgb(19 13 25 / 44%);
+  --ds-font-body: 'Onest', var(--ds-font-fallback);
+  --ds-font-display: 'Onest', var(--ds-font-body);
+}
+.store-shell[data-theme='dark'], [data-theme='dark'] [data-bloom-card] {
+  --ds-background: #201928;
+  --bloom-field-outline: color-mix(in srgb, var(--ds-text) 44%, var(--ds-background));
+  --ds-sale-price: #ff91bc;
+  --ds-sale-surface: #412637;
+  --ds-sale-action: #ffc1db;
+  --ds-sale-on-action: #43152d;
+  --ds-overlay: rgb(0 0 0 / 55%);
+  --ds-surface: #30253d;
+  --ds-text: #f7efff;
+  --ds-muted: #dfd3ea;
+  --ds-action: #d8c1fb;
+  --ds-on-action: #281a39;
+  --ds-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+}
+
+.store-shell[data-store-theme='urban'] {
+  --ds-brand-primary: #191919;
+  --ds-brand-accent: #CBF34B;
+  --ds-surface: #e2e6ea;
+  --ds-background: #F4F5F5;
+  --ds-text: #252129;
+  --ds-muted: #645b6c;
+  --ds-action: var(--ds-brand-primary);
+  --ds-on-action: #fff;
+  --ds-outline: color-mix(in srgb, var(--ds-text) 16%, var(--ds-background));
+  --ds-focus: var(--ds-action);
+  --ds-selected: color-mix(in srgb, var(--ds-brand-accent) 28%, var(--ds-background));
+  --ds-shadow: 0 4px 18px rgb(18 10 28 / 10%);
+  --ds-font-body: 'Space Grotesk', 'Manrope', 'Onest', var(--ds-font-fallback);
+  --ds-font-display: 'Space Grotesk', var(--ds-font-body);
+  --ds-radius: 8px;
+  --ds-icon-stroke: 2;
+  --ds-icon-style: glyph;
+}
+.store-shell[data-store-theme='urban'][data-theme='dark'] {
+  --ds-background: #17191b;
+  --ds-surface: #272a2d;
+  --ds-text: #f5f6f7;
+  --ds-muted: #c8cdd2;
+  --ds-action: #CBF34B;
+  --ds-on-action: #191919;
+  --ds-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+}
+
+.store-shell[data-store-theme='natural'] {
+  --ds-brand-primary: #40583E;
+  --ds-brand-accent: #BA9472;
+  --ds-surface: #eeede1;
+  --ds-background: #FAF7EF;
+  --ds-text: #252129;
+  --ds-muted: #645b6c;
+  --ds-action: var(--ds-brand-primary);
+  --ds-on-action: #fff;
+  --ds-outline: color-mix(in srgb, var(--ds-text) 16%, var(--ds-background));
+  --ds-focus: var(--ds-action);
+  --ds-selected: color-mix(in srgb, var(--ds-brand-accent) 28%, var(--ds-background));
+  --ds-shadow: 0 4px 18px rgb(18 10 28 / 10%);
+  --ds-font-body: 'DM Sans', 'Onest', var(--ds-font-fallback);
+  --ds-font-display: 'DM Sans', var(--ds-font-body);
+  --ds-radius: 18px;
+  --ds-icon-stroke: 1.8;
+  --ds-icon-style: flat;
+}
+.store-shell[data-store-theme='natural'][data-theme='dark'] {
+  --ds-background: #1c231b;
+  --ds-surface: #293328;
+  --ds-text: #f2f3e6;
+  --ds-muted: #c6ccb8;
+  --ds-action: #c7dfbc;
+  --ds-on-action: #243221;
+  --ds-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-duration-fast: 0ms;
+    --ds-duration-enter: 0ms;
+  }
+}

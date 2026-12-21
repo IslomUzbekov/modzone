@@ -1,3 +1,5 @@
+import { designPalette } from '../design/palettes'
+
 export type IconFamily = 'lineal' | 'glyph' | 'flat' | 'lineal-color'
 
 type Palette = {
@@ -66,6 +68,18 @@ export const storeThemes = {
 } as const
 
 export function resolveStoreTheme(value: unknown): Design {
-    return typeof value === 'string' && Object.prototype.hasOwnProperty.call(storeThemes, value)
-        ? storeThemes[value as keyof typeof storeThemes] : storeThemes.essential
+    const id = typeof value === 'string' && Object.prototype.hasOwnProperty.call(storeThemes, value)
+        ? value as keyof typeof storeThemes : 'essential'
+    const theme = storeThemes[id]
+    return {
+        ...theme,
+        body: id === 'bloom' ? 'Onest' : theme.body,
+        heading: id === 'bloom' ? 'Onest' : theme.heading,
+        light: { ...theme.light, ...designPalette(id, 'light') },
+        dark: { ...theme.dark, ...designPalette(id, 'dark') },
+    }
+}
+
+export const storeThemeIds: Record<string, string | undefined> = {
+    Essential: 'essential', Maison: 'maison', Urban: 'urban', Natural: 'natural',
 }

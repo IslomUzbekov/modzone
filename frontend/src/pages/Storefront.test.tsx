@@ -251,8 +251,10 @@ test('updates Telegram safe areas and lets the native back button dismiss catalo
 
 test('uses safe theme defaults and stable category slugs', () => {
     expect(Object.keys(storeThemes)).toHaveLength(5)
-    expect(resolveStoreTheme(undefined)).toEqual(storeThemes.essential)
-    expect(resolveStoreTheme('__proto__')).toEqual(storeThemes.essential)
+    expect(resolveStoreTheme(undefined)).toEqual(resolveStoreTheme('essential'))
+    expect(resolveStoreTheme('__proto__')).toEqual(resolveStoreTheme('essential'))
+    expect(resolveStoreTheme('essential').light.paper).toBe('#F5FAFC')
+    expect(resolveStoreTheme('bloom').dark.brand).toBe('#D9AEF1')
     expect(categoryIconName('modzone-demo-dress')).toBe('dress')
     expect(categoryIconName('custom-category')).toBe('generic')
 })

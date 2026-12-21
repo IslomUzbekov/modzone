@@ -48,7 +48,9 @@ export default function CatalogPage() {
     const path = new URLSearchParams(search)
     if (id) path.set('category', id)
     const audiences = (storefront?.audiences ?? []).filter(value => !options.audiences || value in options.audiences)
-    const audience = path.get('audience') ?? (audiences.length === 1 ? audiences[0] : '')
+    const requestedAudience = path.get('audience')
+    const audience = audiences.find((value) => value === requestedAudience) ?? (audiences.length === 1 ? audiences[0] : '')
+    if (!audience) path.delete('audience')
     if (audience) path.set('audience', audience)
     const mains = options.categories.filter(category => category.parent === null).flatMap(category => {
         if (category.slug !== 'modzone-demo-extras' || options.direct_categories?.includes(category.id)) return [category]
@@ -268,7 +270,7 @@ export default function CatalogPage() {
                     update(path)
                 }))}
             </nav>}
-            {showCategories && <nav className="catalog-tiles" aria-label={categoryTitle}>
+            {showCategories && <nav className="catalog-tiles catalog-tiles--categories" aria-label={categoryTitle}>
                 {mains.map(category => photoTile(category.name, category.image, () => selectCategory(category.id)))}
             </nav>}
             {optionsError && <p role="alert">{ru ? 'Категории недоступны' : 'Kategoriyalar yuklanmadi'}{' '}

@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react'
 import { storefrontRequest } from '../api/storefront'
-import editorial from '../assets/storefront-editorial.jpg'
+import editorial from '../design/pexels-36593273.webp'
+import detailImage from '../design/pexels-3735633.webp'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useStorefront } from '../contexts/StorefrontContext'
@@ -44,7 +45,7 @@ export default function WelcomeGate({ children }: { children: ReactNode }) {
             </div>
             <div className="welcome__images" aria-hidden="true">
                 <img src={hero} alt="" fetchPriority="high" />
-                {detail && <img src={productImageUrl(detail)} alt="" />}
+                <img src={productImageUrl(detail ?? null) || detailImage} alt="" />
             </div>
         </div>
         <div className="welcome__action">
