@@ -1,4 +1,5 @@
 export interface ShopperOrder {
+    id?: number
     number: string
     created_at?: string
     status: string

@@ -93,11 +93,13 @@ export default function TelegramRuntime() {
                 focused.blur()
                 return
             }
-            if (checkoutChanged.current && checkout() && !window.confirm(language === 'ru'
+            const form = checkout()
+            if (form && !form.dispatchEvent(new Event('modzone:checkout-back', { cancelable: true }))) return
+            if (checkoutChanged.current && form && !window.confirm(language === 'ru'
                 ? 'Вернуться? Введённые данные заказа будут потеряны.'
                 : 'Orqaga qaytasizmi? Kiritilgan buyurtma ma’lumotlari yo‘qoladi.')) return
             if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
-            else navigate(pathname === '/checkout' ? '/cart' : ['/notifications', '/orders'].includes(pathname) ? '/profile' : '/catalog', { replace: true })
+            else navigate(pathname === '/checkout' ? '/cart' : (/^\/(notifications|orders)(\/|$)/).test(pathname) ? '/profile' : '/catalog', { replace: true })
         }
         const observer = new MutationObserver(sync)
         observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })

@@ -54,6 +54,7 @@ def order_data(order):
         "pickup_details", "delivery_terms", "address", "transfer_instructions",
     )
     return {
+        "id": order.pk,
         "number": order.number,
         **{field: getattr(order, field) for field in fields},
         "subtotal": money(order.subtotal),
@@ -132,3 +133,18 @@ def order_timeline(request, pk):
         "kind": event.kind, "status": event.status, "payment_status": event.payment_status or None,
         "created_at": event.created_at.isoformat(),
     } for event in reversed(events)]})
+
+
+@never_cache
+@api_view(["GET"])
+@authentication_classes([SessionAuthentication])
+@permission_classes([CustomerPermission])
+def order_receipt(request):
+    try:
+        key = UUID(request.headers.get("Idempotency-Key", ""))
+    except ValueError:
+        return Response({"code": "idempotency_key_required"}, status=400)
+    order = get_object_or_404(
+        Order.objects.prefetch_related("items"), user=request.user, idempotency_key=key,
+    )
+    return Response(order_data(order))

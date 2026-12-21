@@ -85,24 +85,39 @@ const words = {
 export default function CheckoutPage() {
     const { session } = useAuth()
     const { language } = useLanguage()
-    const { lines: cartLines, consume } = useCart()
+    const { storeId, lines: cartLines, consume } = useCart()
     const [params] = useSearchParams()
     const buy = params.get('buy')
     const direct = buy?.match(/^([1-9]\d{0,14})\.([1-9]\d{0,14})\.([1-9]\d{0,2})\.([a-f0-9]{32})$/)
     const lines = direct ? [{ productId: Number(direct[1]), variantId: Number(direct[2]), quantity: Number(direct[3]) }]
         : buy !== null ? [] : cartLines
-    const storageKey = direct ? attemptStorageKey + '_direct' : attemptStorageKey
+    const storageKey = [attemptStorageKey + (direct ? '_direct' : ''), storeId].filter(Boolean).join(':')
     const text = words[language]
     const [state, setState] = useState<{ key: string; options: Options; products: Product[] }>()
     const [loadError, setLoadError] = useState(false)
     const [reload, setReload] = useState(0)
+    const [step, setStep] = useState(0)
+    const [recipient, setRecipient] = useState<{ name: string; phone: string; place: string }>()
     const [fulfillment, setFulfillment] = useState('')
     const [payment, setPayment] = useState('cash')
     const [placing, setPlacing] = useState(false)
     const [issue, setIssue] = useState<'invalid' | 'failed' | 'changed' | 'conflict'>()
     const [order, setOrder] = useState<ShopperOrder>()
+    const [notFound, setNotFound] = useState(false)
     const [attempt, setAttempt] = useState(() => readAttempt(storageKey))
     const busy = useRef(false)
+    const form = useRef<HTMLFormElement>(null)
+    const steps = language === 'ru' ? ['Получение', 'Оплата', 'Подтверждение'] : ['Olish', 'To‘lov', 'Tasdiqlash']
+    useEffect(() => {
+        const node = form.current
+        const back = (event: Event) => {
+            if (step === 0 || busy.current) return
+            event.preventDefault()
+            setStep(step - 1)
+        }
+        node?.addEventListener('modzone:checkout-back', back)
+        return () => node?.removeEventListener('modzone:checkout-back', back)
+    }, [step])
     const ids = Array.from(new Set(lines.map((line) => line.productId))).sort().join(',')
     const ordered = Boolean(order)
     const cart = direct ? direct[0] : lines.map(({ productId, variantId, quantity }) => [productId, variantId, quantity].join(':')).sort().join(',')
@@ -147,10 +162,50 @@ export default function CheckoutPage() {
         && (ready || existingAttempt) && Boolean(fulfillment === 'pickup' ? state?.options.pickup : offer)
         && Boolean(state?.options.payments.find((value) => value === payment))
 
+    const recover = async () => {
+        if (!existingAttempt || busy.current) return
+        busy.current = true
+        setPlacing(true)
+        setNotFound(false)
+        setIssue(undefined)
+        try {
+            const receipt = await storefrontRequest<ShopperOrder>('orders/receipt/', {
+                method: 'GET', idempotencyKey: existingAttempt.key,
+            })
+            setOrder(receipt)
+            if (!direct) consume(lines)
+        } catch (error) {
+            if (error instanceof StorefrontError && error.status === 404) setNotFound(true)
+            else setIssue('failed')
+        } finally {
+            busy.current = false
+            setPlacing(false)
+        }
+    }
+
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
-        if (!canSubmit || !session || busy.current) return
+        if (!session || busy.current) return
         const data = new FormData(event.currentTarget)
+        if (step < 2) {
+            const group = event.currentTarget.querySelector('[data-checkout-stage="' + step + '"]')
+            const invalid = Array.from(group?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea') ?? [])
+                .find((field) => !field.checkValidity())
+            if (invalid) {
+                invalid.reportValidity()
+                return
+            }
+            if (step === 0) {
+                if (!fulfillment) return
+                setRecipient({
+                    name: String(data.get('name') ?? '').trim(), phone: String(data.get('phone') ?? '').trim(),
+                    place: fulfillment === 'pickup' ? state?.options.pickup ?? '' : String(data.get('address') ?? '').trim(),
+                })
+            } else if (!state?.options.payments.includes(payment as Options['payments'][number])) return
+            setStep(step + 1)
+            return
+        }
+        if (!canSubmit) return
         const payload = {
             customer_name: String(data.get('name') ?? '').trim(),
             phone: String(data.get('phone') ?? '').trim(),
@@ -202,6 +257,12 @@ export default function CheckoutPage() {
             </header> : <>
                 <h1 className="store-heading">{text.title}</h1>
                 <Link className="store-text-action" to="/cart"><Icon name="left" size={16} />{text.back}</Link>
+                {existingAttempt && <section className="cart-page__panel">
+                    <button className="store-secondary" type="button" disabled={placing}
+                        onClick={() => void recover()}>{language === 'ru' ? 'Проверить предыдущую попытку' : 'Oldingi urinishni tekshirish'}</button>
+                    {notFound && <p role="status">{language === 'ru' ? 'Заказ по этой попытке пока не найден.' : 'Bu urinishga tegishli buyurtma hozircha topilmadi.'}</p>}
+                </section>}
+                {issue === 'failed' && !state && <p role="alert">{text.failed}</p>}
             </>}
             {order ? <>
                 <OrderSummary order={order} language={language} />
@@ -217,7 +278,12 @@ export default function CheckoutPage() {
                     <button type="button" onClick={() => setReload((value) => value + 1)}>{text.retry}</button>
                 </div>
             ) : !state ? <p role="status">{text.loading}</p> : (
-                <form className="checkout-form checkout-layout" onSubmit={submit}>
+                <form ref={form} className="checkout-form checkout-layout" noValidate onSubmit={submit}>
+                    <ol className="customer-checkout-steps" aria-label={language === 'ru' ? 'Шаги оформления' : 'Buyurtma qadamlari'}>
+                        {steps.map((title, index) => <li key={title} aria-current={step === index ? 'step' : undefined}>
+                            <span aria-hidden="true">{index + 1}</span>{title}
+                        </li>)}
+                    </ol>
                     <aside className="cart-page__panel checkout-overview">
                     <h2>{text.summary}</h2>
                     {loadError ? <div>
@@ -239,10 +305,12 @@ export default function CheckoutPage() {
                     </aside>
                     <div className="cart-page__panel checkout-fields">
                     <fieldset disabled={placing}>
+                        <div data-checkout-stage="0" hidden={step !== 0}>
                         <fieldset className="checkout-options">
                             <legend>{text.customer}</legend>
                             <label>{text.name}<input required name="name" autoComplete="name" maxLength={150} defaultValue={session?.user?.name} /></label>
-                            <label>{text.phone}<input required name="phone" type="tel" autoComplete="tel" maxLength={32} /></label>
+                            <label>{text.phone}<input required name="phone" type="tel" autoComplete="tel" maxLength={32}
+                                pattern={String.raw`\+?[0-9][0-9 \(\).\-]{5,30}[0-9]`} /></label>
                         </fieldset>
                         <fieldset className="checkout-options">
                             <legend>{text.fulfillment}</legend>
@@ -263,14 +331,28 @@ export default function CheckoutPage() {
                                 {offer.fee === null && offer.zone && <p>{offer.zone}</p>}
                             </>
                         )}
+                        <label>{text.comment} ({text.optional})<textarea name="comment" maxLength={500} /></label>
+                        </div>
+                        <div data-checkout-stage="1" hidden={step !== 1}>
                         <fieldset className="checkout-options">
                             <legend>{text.payment}</legend>
                             {state.options.payments.map((method) => <label key={method} className="checkout-option"><Icon name="receipt" />
                                 <input type="radio" name="payment" required checked={payment === method} onChange={() => setPayment(method)} />{text[method]}
                             </label>)}
                         </fieldset>
-                        <label>{text.comment} ({text.optional})<textarea name="comment" maxLength={500} /></label>
+                        </div>
                     </fieldset>
+                    {step === 2 && recipient && <section className="customer-checkout-review">
+                        <div><h2>{text.customer}</h2><button type="button" className="store-text-action" onClick={() => setStep(0)}>
+                            {language === 'ru' ? 'Изменить' : 'O‘zgartirish'}
+                        </button></div>
+                        <p>{recipient.name} · {recipient.phone}</p>
+                        <p>{fulfillment === 'pickup' ? text.pickup : text.delivery} · {recipient.place}</p>
+                        <div><h2>{text.payment}</h2><button type="button" className="store-text-action" onClick={() => setStep(1)}>
+                            {language === 'ru' ? 'Изменить' : 'O‘zgartirish'}
+                        </button></div>
+                        <p>{payment === 'transfer' ? text.transfer : text.cash}</p>
+                    </section>}
                     {(offer || (ready && confirmedFee != null)) && <div className="checkout-breakdown">
                         {offer && <p>{text.fee}: {offer.fee === null ? text.quote
                             : priceToMinor(offer.fee) === BigInt(0) ? text.free : formatProductPrice(offer.fee, language)}</p>}
@@ -280,7 +362,14 @@ export default function CheckoutPage() {
                     </div>}
                     {issue && <p role="alert">{text[issue]}</p>}
                     {issue === 'changed' && <button type="button" onClick={() => { setIssue(undefined); setReload((value) => value + 1) }}>{text.retry}</button>}
-                    <button className="store-action" type="submit" disabled={!canSubmit || placing}>{placing ? text.submitting : text.submit}</button>
+                    <div className="customer-checkout-actions">
+                        {step > 0 && <button className="store-secondary" type="button" onClick={() => setStep(step - 1)} disabled={placing}>
+                            {language === 'ru' ? 'Назад' : 'Orqaga'}
+                        </button>}
+                        <button className="store-action" type="submit" disabled={placing || (step === 2 && !canSubmit)}>
+                            {placing ? text.submitting : step === 2 ? text.submit : (language === 'ru' ? 'Продолжить' : 'Davom etish')}
+                        </button>
+                    </div>
                     </div>
                 </form>
             )}

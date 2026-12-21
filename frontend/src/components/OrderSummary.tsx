@@ -3,7 +3,7 @@ import { Language } from '../contexts/LanguageContext'
 import { orderLabels, ShopperOrder } from '../types/shopperOrder'
 import { formatProductPrice, localizedColor } from '../utils/productDisplay'
 
-export function OrderSummary({ order, language }: { order: ShopperOrder; language: Language }) {
+export function OrderSummary({ order, language, showDetails = true }: { order: ShopperOrder; language: Language; showDetails?: boolean }) {
     const ru = language === 'ru'
     const money = (value: string) => formatProductPrice(value, language)
     const date = order.created_at ? new Date(order.created_at) : undefined
@@ -25,6 +25,9 @@ export function OrderSummary({ order, language }: { order: ShopperOrder; languag
                 </div>
                 <p className="order-summary__status" data-status={order.status}>{statuses[order.status] ?? '—'}</p>
             </header>
+            {showDetails && order.id && <Link className="store-text-action" to={'/orders/' + order.id}>
+                {ru ? 'Детали заказа' : 'Buyurtma tafsilotlari'}
+            </Link>}
             <ul className="order-summary__items">
                 {order.items.map((item, index) => <li key={index}>
                     <div><strong>{item.name}</strong><small>{[localizedColor(item.color, language), item.size, '× ' + item.quantity].filter(Boolean).join(' · ')}</small>

@@ -71,6 +71,14 @@ class CheckoutTests(TestCase):
         client.force_login(other)
         self.assertEqual(client.get(f"/api/orders/{order.pk}/").status_code, 404)
         self.assertEqual(client.get("/api/orders/").json(), [])
+        receipt_url = "/api/orders/receipt/"
+        self.assertEqual(client.get(receipt_url, HTTP_IDEMPOTENCY_KEY=str(order.idempotency_key)).status_code, 404)
+        client.force_login(order.user)
+        self.assertEqual(client.get(receipt_url).status_code, 400)
+        receipt = client.get(receipt_url, HTTP_IDEMPOTENCY_KEY=str(order.idempotency_key))
+        self.assertEqual(receipt.status_code, 200)
+        self.assertEqual(receipt.json()["id"], order.pk)
+
 
     def test_stale_product_admin_form_cannot_undo_reserved_stock(self):
         staff = User.objects.create_superuser("seller", "", "fixture")

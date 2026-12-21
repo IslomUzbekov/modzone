@@ -15,10 +15,10 @@ API работает в пределах одного развёртывания
 | GET/PUT/DELETE products/{id}/reviews/mine/, PUT/DELETE products/{id}/reviews/mine/photos/… | Отзыв и фото покупателя |
 | GET favorites/, PUT/DELETE favorites/{product_id}/ | Избранное |
 | GET checkout/options/, GET/POST orders/, GET orders/{id}/ | Доставка, самовывоз, оплата и собственные заказы |
-| GET orders/{id}/timeline/ | История собственного заказа без внутренних примечаний и платёжных подтверждений |
+| GET orders/{id}/timeline/ | История собственного заказа без внутренних примечаний и платёжных подтверждений. ID берётся из поля id в ответе заказа |
 | auth/session/, auth/telegram/, auth/oidc/…, auth/welcome/, auth/logout/, auth/preferences/ | Покупательская сессия и настройки языка и уведомлений |
 
-`GET /api/store/` возвращает, например, `{"id":"114e5d0b-d1b3-46ee-9b62-7838beecaa15","languages":["ru","uz"],"directions":["women"]}`. До провижининга `id` равен `null`. Корзина остаётся в браузере и в развёрнутом магазине привязана к UUID. Текущий checkout по-прежнему требует UUID в `Idempotency-Key` и сверяет цены, остатки и параметры доставки.
+`GET /api/store/` возвращает, например, `{"id":"114e5d0b-d1b3-46ee-9b62-7838beecaa15","languages":["ru","uz"],"directions":["women"]}`. До провижининга `id` равен `null`. Корзина остаётся в браузере и в развёрнутом магазине привязана к UUID. Для восстановления после обрыва связи GET /api/orders/receipt/ принимает Idempotency-Key в заголовке и возвращает только заказ текущего покупателя, если он уже создан. Checkout требует UUID в `Idempotency-Key` и сверяет цены, остатки и параметры доставки.
 
 ## Seller API v1
 

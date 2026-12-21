@@ -188,7 +188,7 @@ def sign_out(request):
 
 def _login_destination(requested):
     if isinstance(requested, str) and (requested in RETURN_ROUTES or re.fullmatch(
-        r"/checkout\?buy=[1-9]\d{0,14}\.[1-9]\d{0,14}\.[1-9]\d{0,2}\.[a-f0-9]{32}",
+        r"(?:/orders/[1-9]\d{0,14}|/checkout\?buy=[1-9]\d{0,14}\.[1-9]\d{0,14}\.[1-9]\d{0,2}\.[a-f0-9]{32})",
         requested,
         flags=re.ASCII,
     )):

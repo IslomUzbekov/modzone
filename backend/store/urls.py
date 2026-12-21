@@ -22,6 +22,7 @@ urlpatterns = router.urls + [
     path("catalog/options/", storefront.catalog_options),
     path("checkout/options/", orders.checkout_options),
     path("orders/", orders.orders),
+    path("orders/receipt/", orders.order_receipt),
     path("auth/preferences/", preferences.preferences),
     path("orders/<int:pk>/", orders.order_detail),
     path("orders/<int:pk>/timeline/", orders.order_timeline),

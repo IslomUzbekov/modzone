@@ -209,3 +209,16 @@ test('swipes within a stable gallery frame and handles a failed photo', async ()
     fireEvent.click(button('Фото 1'))
     expect(screen.getByAltText('White front')).toBeInTheDocument()
 })
+
+
+test('shows the actual size chart and shares the current product', async () => {
+    getById.mockResolvedValue({ ...product, size_chart: { unit: 'cm', columns: ['Размер', 'Грудь'], rows: [['M', '92']] } })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Таблица размеров' }))
+    expect(screen.getByRole('dialog', { name: 'Таблица размеров' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: '92' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Поделиться товаром' }))
+    expect(screen.getByRole('textbox', { name: 'Ссылка на товар' })).toHaveValue(window.location.origin + '/product/1')
+})

@@ -33,6 +33,7 @@ export interface Product {
     currency: string
     variants: ProductVariant[]
     images: ProductImage[]
+    size_chart?: { unit: 'cm'; columns: string[]; rows: string[][] } | null
 }
 
 

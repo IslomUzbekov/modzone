@@ -4,6 +4,7 @@ type WebAppEvent = 'themeChanged' | 'viewportChanged' | 'safeAreaChanged' | 'con
 
 export interface TelegramWebApp {
     initData?: string
+    initDataUnsafe?: { start_param?: string }
     colorScheme?: 'light' | 'dark'
     viewportStableHeight?: number
     isFullscreen?: boolean
@@ -52,3 +53,18 @@ export const getTelegramUser = (setError: (msg: string) => void) => {
         return null;
     }
 };
+
+
+export function productDeepLink(start: string | null | undefined): number | null {
+    const matched = /^product_([1-9]\d{0,15})$/.exec(start ?? '')
+    if (!matched) return null
+    const id = Number(matched[1])
+    return Number.isSafeInteger(id) ? id : null
+}
+
+export function productShareLink(id: number): string {
+    const bot = document.querySelector<HTMLMetaElement>('meta[name="modzone-telegram-bot"]')?.content
+    return bot && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(bot)
+        ? 'https://t.me/' + bot + '?startapp=product_' + id
+        : new URL('/product/' + id, window.location.origin).href
+}

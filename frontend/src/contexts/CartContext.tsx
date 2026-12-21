@@ -9,6 +9,7 @@ export interface CartLine {
 type CartKey = Omit<CartLine, 'quantity'>
 
 interface CartState {
+    storeId: string | null
     lines: CartLine[]
     add: (item: CartKey, quantity: number, stock: number) => void
     setQuantity: (item: CartKey, quantity: number, stock: number) => void
@@ -86,7 +87,7 @@ export const CartProvider = ({ children, storeId = null, persist = true }: {
         .filter((line) => line.quantity > 0))
     const clear = () => setLines([])
 
-    return <CartContext.Provider value={{ lines, add, setQuantity, remove, clear, consume }}>{children}</CartContext.Provider>
+    return <CartContext.Provider value={{ storeId, lines, add, setQuantity, remove, clear, consume }}>{children}</CartContext.Provider>
 }
 
 export const useCart = (): CartState => {

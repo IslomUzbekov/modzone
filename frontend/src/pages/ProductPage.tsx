@@ -9,10 +9,13 @@ import { productApi } from '../api/productApi'
 import Icon from '../components/Icon'
 import FavoriteButton from '../components/FavoriteButton'
 import PriceDisplay from '../components/PriceDisplay'
+import SizeChart from '../components/SizeChart'
+import StoreDialog from '../components/StoreDialog'
+import { BloomIcon } from '../design/bloom-icon'
 import { useCart } from '../contexts/CartContext'
 import { Language, useLanguage } from '../contexts/LanguageContext'
 import { Product, ProductVariant } from '../types/product'
-import { getTelegramApp } from '../utils/telegram'
+import { getTelegramApp, productShareLink } from '../utils/telegram'
 import { colorSwatch, localizedColor, normalizeColor, productImageUrl, visiblePhotos } from '../utils/productDisplay'
 import './ProductPage.css'
 import './Discovery.css'
@@ -36,6 +39,31 @@ const messages = {
         increase: 'Miqdorni oshirish', decrease: 'Miqdorni kamaytirish',
         limit: 'Mavjud qoldiq chegarasiga yetildi',
     },
+}
+
+function ShareProduct({ product, language }: { product: Product; language: Language }) {
+    const [link, setLink] = useState<string>()
+    const title = language === 'ru' ? 'Поделиться товаром' : 'Mahsulotni ulashish'
+    async function share() {
+        const url = productShareLink(product.id)
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: product.name, url })
+                return
+            } catch (error) {
+                if (error instanceof DOMException && error.name === 'AbortError') return
+            }
+        }
+        setLink(url)
+    }
+    return <>
+        <button type="button" className="store-icon-button customer-share" aria-label={title} onClick={() => void share()}>
+            <BloomIcon name="share" />
+        </button>
+        {link && <StoreDialog title={title} closeLabel={language === 'ru' ? 'Закрыть' : 'Yopish'} onClose={() => setLink(undefined)}>
+            <input aria-label={language === 'ru' ? 'Ссылка на товар' : 'Mahsulot havolasi'} value={link} readOnly onFocus={(event) => event.currentTarget.select()} />
+        </StoreDialog>}
+    </>
 }
 
 const Gallery = ({ product, color, language }: { product: Product; color: string; language: Language }) => {
@@ -212,7 +240,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
         <article className="product-details">
             <Gallery product={product} color={variant ? color : ''} language={language} />
             <div className="product-details__info">
-                <div className="product-details__title"><h1 className="store-heading">{product.name}</h1></div>
+                <div className="product-details__title"><h1 className="store-heading">{product.name}</h1><ShareProduct product={product} language={language} /></div>
                 {product.review_average != null && !!product.review_count && <a className="product-details__rating" href="#reviews">
                     <Icon name="star" size={15} /> {product.review_average.toLocaleString(language === 'ru' ? 'ru-RU' : 'uz-UZ')} ({product.review_count})
                 </a>}
@@ -267,6 +295,7 @@ const ProductDetails = ({ id, language }: { id: number; language: Language }) =>
                         </div>
                     </fieldset>
                 )}
+                {product.size_chart && <SizeChart chart={product.size_chart} language={language} />}
                 {variant
                     ? <CartPurchase key={variant.id} productId={product.id} variant={variant} language={language} />
                     : <PurchaseBar><button className="product-details__cart store-action" type="button" disabled>
