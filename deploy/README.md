@@ -33,3 +33,11 @@
 ## Сравнение Customer с Design Lab
 
 Customer использует исходные стили и компоненты Design Lab. Локальное сравнение с синтетической PostgreSQL запускается через `deploy/preview_design_comparison.py`. Изображения с неустановленными коммерческими правами исключены из production. Для сравнения fashion SVG подключаются на loopback только из локальной копии Design Lab. Production использует имеющиеся иконки каталога. Тестовые данные, сессионные cookies и сертификаты создаются вне репозитория.
+
+## Seller Web, Mini App и Gateway
+
+Seller обслуживает отдельный HTTPS-origin. Используйте `compose.store.yml` вместе с `compose.seller.yml`, задайте `MODZONE_SELLER_ORIGIN`, `MODZONE_SELLER_HOST` и `MODZONE_SELLER_PORT`, добавьте hostname в разрешённые хосты магазина. В Docker образ Seller содержит статическую сборку Vite и проксирует только Seller API и публичные медиа. Customer и Admin API на Seller origin закрыты. Django сверяет Seller origin до создания сессии. При необходимости пройдите процедуру доверия к сертификату для выбранного локального origin.
+
+Локальный сценарий с двумя богатыми каталогами запускается через `python -u deploy/preview_seller.py` после сборки `modzone-backend:seller-preview` с `backend/Dockerfile.deploy`, `modzone-seller:local` с `seller/Dockerfile` и обычной Customer-сборки `modzone-proxy:lab-verified`. Скрипт печатает HTTPS-адреса, пути локальных сертификатов и путь к временным логинам четырёх тестовых ролей. Он создаёт независимую PostgreSQL для каждого магазина и третью для gateway. Источник примеров — локальный Design Lab. Для production эти настройки и учётки не используются.
+
+Шлюз разворачивается отдельно через `compose.gateway.yml`. Его миграции выполняются отдельной командой приложения после настройки новой БД. Store и gateway используют независимые секреты, подключение к шлюзу между хостами требует доверенного TLS. Миграция `store.0027_seller_telegram` добавляет привязки, приглашения и очередь сотрудника. Gateway `0001_initial` добавляет реестр маршрутов, доказательства, билеты и дедупликацию. Профиль `seller-notify` использует outbox магазина. Режим production не выдаёт синтетические ответы, а реальный транспорт отправки Telegram в этом этапе не подключается. Флаг `MODZONE_SELLER_TELEGRAM_VERIFIED` остаётся выключенным до реальной приёмки.
